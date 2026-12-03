@@ -3937,7 +3937,9 @@ def animate(a, its, out):
             base, head = prev, f"no shift then {px(n_none, prev)}"
             past = past_edge(prev, cur, dx, dy, n_shift)
             alt = f"(rows {still}+ still; shift {dx:+d},{dy:+d}: {n_shift}px" + (f", {past} past the edge)" if past else ")")
-        print(f"  {its[i].label:24} {durs[i]:5}ms  vs {its[i - 1].label}: {head}" + (f" {alt}" if alt else ""))
+        con = edge_contrast(base, cur)
+        print(f"  {its[i].label:24} {durs[i]:5}ms  vs {its[i - 1].label}: {head}" + (f" {alt}" if alt else "")
+              + (f" (contrast {con}/255)" if con is not None else ""))
         cells.append((fr, diff_frame(base, cur), f"{its[i].label} {durs[i]}ms", head, alt))
     travel = said_travel(clear, [it.label for it in its])
     if travel:
@@ -3967,6 +3969,29 @@ def animate(a, its, out):
     save_image(strip, sp, "the strip" if out else "the strip (no -o)", smaller="a lower --scale makes it smaller",
                about=f"{len(cells)} frame{'s' * (len(cells) != 1)} over what changed, at --scale {S}")
     print(wrote(out, sp))
+
+
+def edge_contrast(base, cur):
+    """How far the pixels that moved stand out from what they touch: for each pixel of cur that differs from base (the
+    frame before, as anim lines it up) and is drawn in cur, the mean Rec. 709 luma step (0-255, colors times their
+    alpha) to its drawn 4-neighbours of another color; averaged over those pixels, rounded. A near leg drawn over a far
+    one of almost its shade reads low; a leg against its outline, high. Transparent neighbours don't count (that is the
+    silhouette, which reads whatever the colors). None when no moved pixel touches another drawn color."""
+    w, h = cur.size
+    B, C = pixels(base), pixels(cur)
+
+    def lum(c):
+        return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) * c[3] / 255
+    steps = []
+    for i, c in enumerate(C):
+        if not c[3] or c == B[i]:
+            continue
+        x, y = i % w, i // w
+        ns = [C[j] for j, ok in ((i - 1, x > 0), (i + 1, x < w - 1), (i - w, y > 0), (i + w, y < h - 1))
+              if ok and C[j][3] and C[j] != c]
+        if ns:
+            steps.append(sum(abs(lum(c) - lum(n)) for n in ns) / len(ns))
+    return round(sum(steps) / len(steps)) if steps else None
 
 
 def said_travel(clear, labels=None):

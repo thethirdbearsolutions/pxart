@@ -2564,7 +2564,13 @@ def pc(n, grid):
 def anim_lines(tmp_path, capsys, *frames):
     p = anim_file(tmp_path, *frames)
     assert run("anim", f"{p}:idle", "-o", tmp_path / "a.gif") == 0
-    return [l for l in capsys.readouterr().out.splitlines() if " vs " in l]
+    return [no_contrast(l) for l in capsys.readouterr().out.splitlines() if " vs " in l]
+
+
+def no_contrast(line):
+    """An anim line without its trailing '(contrast N/255)', which tests/test_leg_contrast.py pins (PX-12): these
+    tests are about what moved."""
+    return re.sub(r" \(contrast \d+/255\)$", "", line)
 
 
 def magenta_rows(tmp_path, frame_i, h=14, w=10, S=8):
@@ -7437,7 +7443,7 @@ def tile_file(tmp_path, pal, *grids, name="t.px", group="fall"):
 
 def strip_lines(tmp_path, capsys, p, sel="fall"):
     assert run("anim", f"{p}:{sel}") == 0
-    return [l.split(": ", 1)[1] for l in capsys.readouterr().out.splitlines() if " vs " in l]
+    return [no_contrast(l.split(": ", 1)[1]) for l in capsys.readouterr().out.splitlines() if " vs " in l]
 
 
 def test_roll_grid_matches_shift_wrap(tmp_path):
