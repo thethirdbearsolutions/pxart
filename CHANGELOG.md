@@ -12,6 +12,20 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-03
+
+### Added
+
+- **`anim` on a looping walk now compares its two strides, so a limp shows as a number.** Each frame of the second
+  half is matched against the first half's, mirrored for a front view:
+
+  ```
+  $ pxart anim hero.px:walk/down
+    steps: 4-7 against 0-3, mirrored: 27px differ (2%); worst 8px, 6 against 2
+  ```
+
+  (PX-14)
+
 ## 2026-11-28
 
 ### Added
