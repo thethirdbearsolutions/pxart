@@ -108,3 +108,22 @@ def test_example_walk_is_even():
     out = subprocess.run([sys.executable, str(ROOT / "pxart.py"), "anim", "hero.px:walk/down"],
                          cwd=ROOT / "examples" / "02-animation", capture_output=True, text=True).stdout
     assert "  steps: 4-7 against 0-3, mirrored: 27px differ (2%); most 8px, 6 against 2" in out.splitlines()
+
+
+def test_facing_comes_from_the_id_when_it_names_one():
+    assert pxart.facing_of("walk/down/0") == "front" and pxart.facing_of("hero/Up/walk/3") == "front"
+    assert pxart.facing_of("walk/right/2") == "side" and pxart.facing_of("walk/w/0") == "side"
+    assert pxart.facing_of("walk/0") is None and pxart.facing_of("walkdown/0") is None
+
+
+def test_lopsided_front_view_stays_mirrored(tmp_path, capsys):
+    # a bag on one hip: mirrored, every pair differs by the bag; as drawn would fit better and hide the limp
+    bag = lambda legs: [r[:7] + "o" if 1 <= n <= 3 else r for n, r in enumerate(BODY)] + legs  # noqa: E731
+    text = HEAD + "\n" + "".join(f"@frame walk/down/{i}\n" + "\n".join(bag(lg)) + "\n"
+                                 for i, lg in enumerate([CONTACT_L, PASSING, CONTACT_R, PASSING]))
+    even = steps_line(run(tmp_path, capsys, text, "walk/down"))
+    limp = steps_line(run(tmp_path, capsys, text.replace("\n".join(bag(CONTACT_R)), "\n".join(bag(SHUFFLE))),
+                          "walk/down"))
+    assert even[0].startswith("steps: 2-3 against 0-1, mirrored: ") and limp[0].startswith("steps: 2-3 against 0-1, mirrored: ")
+    n = lambda line: int(line.split(": ")[2].split("px")[0])  # noqa: E731
+    assert n(limp[0]) > n(even[0]), (even, limp)

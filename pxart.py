@@ -130,10 +130,13 @@ LOOKING
       once one frame shows rows still and rows Y down are identical in every frame of the
       animation, every frame whose shift would light them up shows the unshifted diff too; a
       walk over a static shadow keeps every shift.
-      Steps: a looping walk or run (by name) of 4, 6, 8... frames ends with "steps: 4-7
+      Steps: a looping walk (an id part starting walk, run, jog, sprint, march, sneak or
+      limp) of 4, 6, 8... frames ends with "steps: 4-7
       against 0-3, mirrored: 27px differ (2%)": each frame of the second stride against the
-      first's, by shape after the bob, mirrored (front view) or as drawn (side). A limp reads
-      high. No threshold yet: no labelled set has measured one (the examples read 0-4%).
+      first's, by shape after the bob, mirrored (front view: an id part down, up, front,
+      back) or as drawn (side: left, right, ...; unnamed, whichever fits), as a % of the
+      first stride's drawn px. A limp reads high. No threshold yet: no labelled set has
+      measured one (the examples read 0-4%).
       Tiles and overlays: frames that fill the canvas and are a ground tile (every pixel
       opaque) or a sparse overlay (at most 1/4 opaque: snow) also try every wrap-around scroll
       (shift --wrap), shown when it leaves strictly fewer pixels changed than the best plain
@@ -3997,14 +4000,26 @@ def said_travel(clear, labels=None):
 GAIT = re.compile(r"(^|[/_-])(walk|run|jog|sprint|march|sneak|limp)", re.I)  # a group anim reads strides in
 
 
+FRONT = {"down", "up", "front", "back", "south", "north", "s", "n"}
+SIDE = {"left", "right", "side", "east", "west", "e", "w", "l", "r"}
+
+
+def facing_of(label):
+    """'front' for a frame id with a part that names a front or back view (walk/down/0, hero/up), 'side' for one that
+    names a side (walk/right/2, walk/w/0), None when no part says (walk/0): said_steps then lets the frames decide."""
+    parts = {p.lower() for p in label.split("/")}
+    return "front" if parts & FRONT else "side" if parts & SIDE else None
+
+
 def said_steps(clear, labels, walking=True):
     """anim's line comparing a walk's two steps: 'steps: 4-7 against 0-3, mirrored: 27px differ (2%); most 8px, 6
     against 2'. A looping group of an even number of frames, 4 or more, whose legs move (walking: no rows stay put in
     every frame), is two steps: each frame of the second half should strike the pose of the frame half a cycle before
     it, mirrored (a walk seen from the front or back) or as drawn (from the side, the near and far legs trading
     places). Each pair is compared by shape (which pixels are opaque, so the legs' shading doesn't count), at the
-    whole-sprite shift up to 2px that matches best (the bob), and whichever of mirrored or as drawn matches the whole
-    second half better is the one reported. anim asks only for a group whose name says it is a gait (GAIT: walk/down,
+    whole-sprite shift up to 2px that matches best (the bob). A group whose id names its view (facing_of: walk/down
+    mirrored, walk/right as drawn) is compared that way, so a bag on one hip doesn't turn a front view into a side
+    one; otherwise whichever of mirrored or as drawn matches the whole second half better is the one reported. anim asks only for a group whose name says it is a gait (GAIT: walk/down,
     run, hero_walk), since a wing flap or a flame has no strides. A limp, one step short or stiff, leaves its frames far from their pairs;
     an even walk differs by a few pixels. A figure only, with no threshold: no labelled set of walks has measured one
     yet. None for anything else (an idle, a play-once, a part of a group)."""
@@ -4019,7 +4034,9 @@ def said_steps(clear, labels, walking=True):
                    for dy in range(-2, 3) for dx in range(-2, 3) if not shift_wraps(y, dx, dy))
     drawn = [apart(mask[i], mask[i + h]) for i in range(h)]
     flipped = [apart(mask[i], mask[i + h].transpose(Image.FLIP_LEFT_RIGHT)) for i in range(h)]
-    how, d = ("mirrored", flipped) if sum(flipped) < sum(drawn) else ("as drawn", drawn)
+    facing = facing_of(labels[0])
+    how, d = ("mirrored", flipped) if facing == "front" or (facing is None and sum(flipped) < sum(drawn)) \
+        else ("as drawn", drawn)
     total = sum(m.histogram()[255] for m in mask[:h])
     name = [lbl.rsplit("/", 1)[-1] for lbl in labels]
     worst = max(range(h), key=lambda i: (d[i], -i))

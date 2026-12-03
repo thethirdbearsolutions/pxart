@@ -23821,9 +23821,9 @@ def test_help_all_does_not_grow(capsys):
     # 73510 with check naming the keys a local variant leaves at base beside an imported one (PX-71), in a clause.
     # 73566 with a single-frame crop keeping its pivot (PX-72), in a clause. 73578 with its ms too (PX-75).
     # 73644 with FILE:GROUP/, the group alone (PX-73), in a line and a clause. 74007 with anim's steps figure
-    # (PX-14), a walk's two strides compared so a limp reads as a number, in four.
+    # (PX-14), a walk's two strides compared so a limp reads as a number, and how it picks the view, in seven.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 74007
+    assert len(capsys.readouterr().out.encode()) <= 74191
 
 
 def test_help_says_each_shared_rule_once():
