@@ -8,4 +8,5 @@ $ pxart anim hero.px:walk/down -o walk.gif --scale 6
   walk/down/6                110ms  vs walk/down/5: shift +1,-1 then 84px (23%) (no shift: 253px)
   walk/down/7                110ms  vs walk/down/6: shift +0,-1 then 53px (14%; 1 past the edge) (no shift: 221px)
   vertical travel: 1 row (the bottom edge from row 31 up to 30); 0 rows of headroom at its highest (walk/down/3)
+  steps: 4-7 against 0-3, mirrored: 27px differ (2%); worst 8px, 6 against 2
 wrote walk.gif and walk.strip.png

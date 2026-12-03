@@ -123,6 +123,18 @@ marks in pink exactly those leftover pixels:
 
 If a walk frame shows `then 0px`, nothing moved but the bob: the legs are missing a pose.
 
+The last line `anim` printed compares the walk's two strides:
+
+```text
+  steps: 4-7 against 0-3, mirrored: 27px differ (2%); worst 8px, 6 against 2
+```
+
+A walk seen from the front is two strides, one per leg, and the second should be the first
+mirrored: frame 4 strikes frame 0's pose with the other leg. Here 27 pixels of the shapes
+differ, 2%, and the worst pair is frame 6 against frame 2, with 8 of them. A limp, one
+stride short or stiff, shows up as a much bigger number, even when every frame's own line
+looks busy. A side view is compared as drawn instead of mirrored.
+
 
 ## Step 5: Play the idle
 
