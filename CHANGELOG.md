@@ -16,8 +16,8 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Added
 
-- **`anim` on a looping walk now compares its two strides, so a limp shows as a number.** Each frame of the second
-  half is matched against the first half's, mirrored for a front view:
+- **`anim` now compares a walk's two strides, so a limp shows as a number.** A looping walk or run of 4, 6 or 8
+  frames gets one more line, never a warning:
 
   ```
   $ pxart anim hero.px:walk/down
