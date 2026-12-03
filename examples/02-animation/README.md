@@ -100,8 +100,8 @@ frame. The next step reads them.
 Two of the lines `anim` printed:
 
 ```text
-  walk/down/0                110ms  vs walk/down/7: shift -1,+1 then 72px (20%) (no shift: 260px)
-  walk/down/1                110ms  vs walk/down/0: shift +0,+1 then 30px (8%; 4 past the edge) (no shift: 205px)
+  walk/down/0                110ms  vs walk/down/7: shift -1,+1 then 72px (20%) (no shift: 260px) (contrast 58/255)
+  walk/down/1                110ms  vs walk/down/0: shift +0,+1 then 30px (8%; 4 past the edge) (no shift: 205px) (contrast 65/255)
 ```
 
 Each line compares a frame with the one before it (frame 0 with frame 7, since the walk
@@ -115,6 +115,10 @@ loops). When you walk, your whole body bobs up and down, and pxart first finds t
   so they count, though no pink pixel can show them.
 - `(no shift: 205px)` is how many pixels changed without taking the bob out. Most of
   those are just the bob.
+- `(contrast 65/255)` is how much those 30 pixels stand out from the colors they touch:
+  the average step in brightness, from 0 (the same shade) to 255 (black against white). A
+  near leg drawn over a far leg of almost the same shade reads low, and the motion can be
+  hard to see even though pixels changed.
 
 In [`walk.strip.png`](walk.strip.png), the top row is the frames and the bottom row
 marks in pink exactly those leftover pixels:
@@ -147,8 +151,8 @@ pxart anim hero.px:idle/right -o idle.gif --scale 4
 Two of its lines:
 
 ```text
-  idle/right/0               400ms  vs idle/right/3: shift +0,+0 then 14px (2%)
-  idle/right/1               240ms  vs idle/right/0: no shift then 237px (41%) (rows 34+ still; shift +0,+1: 52px, 4 past the edge)
+  idle/right/0               400ms  vs idle/right/3: shift +0,+0 then 14px (2%) (contrast 51/255)
+  idle/right/1               240ms  vs idle/right/0: no shift then 237px (41%) (rows 34+ still; shift +0,+1: 52px, 4 past the edge) (contrast 85/255)
 ```
 
 Frame 0 shows its own 400 ms from Step 1. For frame 1, shifting the whole hero would

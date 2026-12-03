@@ -109,7 +109,9 @@ LOOKING
       picture), plus walk.strip.png: row 1 = frames, row 2 = what changed from the previous
       frame after removing the whole-sprite shift ("shift dx,dy then N px (P%) (no shift: M px)";
       P: N as a percent of the frame's opaque pixels, or of both frames' if more; a bob alone
-      shows "then 0px (0%)"). The numbers print too, a line per frame (a FILE of several
+      shows "then 0px (0%)"; "(contrast C/255)" last: the moved pixels' mean Rec. 709 luma step
+      to the drawn pixels of other colors they touch, low when a near leg crosses a far one
+      of its shade; a figure only, no threshold yet). The numbers print too, a line per frame (a FILE of several
       groups: a block each, top-level and @still frames skipped; -o a DIR);
       without -o, anim prints only those lines and writes nothing. Read the strip: the Read
       tool shows only a GIF's first frame. Durations come from the file (@anim/@frame ms)

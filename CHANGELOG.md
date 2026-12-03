@@ -26,6 +26,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
   (PX-14)
 
+- **`anim` now ends each frame's line with how much the moved pixels stand out from what they touch,** from 0 to
+  255, so legs that cross in nearly one shade show a low number even though pixels changed (PX-12).
+
 ## 2026-11-28
 
 ### Added

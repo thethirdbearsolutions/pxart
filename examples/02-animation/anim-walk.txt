@@ -1,12 +1,12 @@
 $ pxart anim hero.px:walk/down -o walk.gif --scale 6
-  walk/down/0                110ms  vs walk/down/7: shift -1,+1 then 72px (20%) (no shift: 260px)
-  walk/down/1                110ms  vs walk/down/0: shift +0,+1 then 30px (8%; 4 past the edge) (no shift: 205px)
-  walk/down/2                110ms  vs walk/down/1: shift -1,-1 then 82px (23%) (no shift: 278px)
-  walk/down/3                110ms  vs walk/down/2: shift +0,-1 then 52px (14%; 1 past the edge) (no shift: 209px)
-  walk/down/4                110ms  vs walk/down/3: shift +1,+1 then 67px (18%) (no shift: 283px)
-  walk/down/5                110ms  vs walk/down/4: shift +0,+1 then 30px (8%; 4 past the edge) (no shift: 205px)
-  walk/down/6                110ms  vs walk/down/5: shift +1,-1 then 84px (23%) (no shift: 253px)
-  walk/down/7                110ms  vs walk/down/6: shift +0,-1 then 53px (14%; 1 past the edge) (no shift: 221px)
+  walk/down/0                110ms  vs walk/down/7: shift -1,+1 then 72px (20%) (no shift: 260px) (contrast 58/255)
+  walk/down/1                110ms  vs walk/down/0: shift +0,+1 then 30px (8%; 4 past the edge) (no shift: 205px) (contrast 65/255)
+  walk/down/2                110ms  vs walk/down/1: shift -1,-1 then 82px (23%) (no shift: 278px) (contrast 69/255)
+  walk/down/3                110ms  vs walk/down/2: shift +0,-1 then 52px (14%; 1 past the edge) (no shift: 209px) (contrast 73/255)
+  walk/down/4                110ms  vs walk/down/3: shift +1,+1 then 67px (18%) (no shift: 283px) (contrast 57/255)
+  walk/down/5                110ms  vs walk/down/4: shift +0,+1 then 30px (8%; 4 past the edge) (no shift: 205px) (contrast 66/255)
+  walk/down/6                110ms  vs walk/down/5: shift +1,-1 then 84px (23%) (no shift: 253px) (contrast 65/255)
+  walk/down/7                110ms  vs walk/down/6: shift +0,-1 then 53px (14%; 1 past the edge) (no shift: 221px) (contrast 79/255)
   vertical travel: 1 row (the bottom edge from row 31 up to 30); 0 rows of headroom at its highest (walk/down/3)
   steps: 4-7 against 0-3, mirrored: 27px differ (2%); worst 8px, 6 against 2
 wrote walk.gif and walk.strip.png
