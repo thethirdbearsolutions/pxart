@@ -195,8 +195,8 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   `repeat` says (once for `repeat=1`, forever for 0 or none), plus a
   motion strip, frames in the order the group's `direction` plays them (a pingpong `0 1 2 3 2 1`, with a
   note); without `-o` it prints only the per-frame numbers, like `shift +0,-1 then
-  72px (20%) (contrast 58/255)` (the contrast: how far the moved pixels stand out in brightness from the colors
-  they touch, low when a near leg crosses a far leg of its shade; the percent is of the frame's opaque pixels, or
+  72px (20%) (over drawn: 40px, contrast 59/255)` (of the changed pixels drawn in both frames, how many and how much
+  their brightness changed, low when a near leg crosses a far leg of its shade; the percent is of the frame's opaque pixels, or
   of both frames' when more changed, so never over 100%; a pixel the shift pushes past the canvas edge counts as changed, so a pair reads the same both ways), and
   writes nothing; a file of several groups animates each on its own, a block of numbers per group (its
   top-level frames and `@still` groups left out, with a note), and

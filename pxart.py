@@ -109,9 +109,9 @@ LOOKING
       picture), plus walk.strip.png: row 1 = frames, row 2 = what changed from the previous
       frame after removing the whole-sprite shift ("shift dx,dy then N px (P%) (no shift: M px)";
       P: N as a percent of the frame's opaque pixels, or of both frames' if more; a bob alone
-      shows "then 0px (0%)"; "(contrast C/255)" last: the moved pixels' mean Rec. 709 luma step
-      to the drawn pixels of other colors they touch, low when a near leg crosses a far one
-      of its shade; a figure only, no threshold yet). The numbers print too, a line per frame (a FILE of several
+      shows "then 0px (0%)"; "(over drawn: Npx, contrast C/255)" last: of the changed px drawn in
+      both frames, the mean Rec. 709 luma step old to new, low when a near leg crosses a far
+      one of its shade; none when all motion is on the backdrop; no threshold yet). The numbers print too, a line per frame (a FILE of several
       groups: a block each, top-level and @still frames skipped; -o a DIR);
       without -o, anim prints only those lines and writes nothing. Read the strip: the Read
       tool shows only a GIF's first frame. Durations come from the file (@anim/@frame ms)
@@ -3947,9 +3947,9 @@ def animate(a, its, out):
             base, head = prev, f"no shift then {px(n_none, prev)}"
             past = past_edge(prev, cur, dx, dy, n_shift)
             alt = f"(rows {still}+ still; shift {dx:+d},{dy:+d}: {n_shift}px" + (f", {past} past the edge)" if past else ")")
-        con = edge_contrast(base, cur)
+        over = over_drawn(base, cur)
         print(f"  {its[i].label:24} {durs[i]:5}ms  vs {its[i - 1].label}: {head}" + (f" {alt}" if alt else "")
-              + (f" (contrast {con}/255)" if con is not None else ""))
+              + (f" (over drawn: {over[0]}px, contrast {over[1]}/255)" if over else ""))
         cells.append((fr, diff_frame(base, cur), f"{its[i].label} {durs[i]}ms", head, alt))
     travel = said_travel(clear, [it.label for it in its])
     if travel:
@@ -3986,27 +3986,17 @@ def animate(a, its, out):
     print(wrote(out, sp))
 
 
-def edge_contrast(base, cur):
-    """How far the pixels that moved stand out from what they touch: for each pixel of cur that differs from base (the
-    frame before, as anim lines it up) and is drawn in cur, the mean Rec. 709 luma step (0-255, colors times their
-    alpha) to its drawn 4-neighbours of another color; averaged over those pixels, rounded. A near leg drawn over a far
-    one of almost its shade reads low; a leg against its outline, high. Transparent neighbours don't count (that is the
-    silhouette, which reads whatever the colors). None when no moved pixel touches another drawn color."""
-    w, h = cur.size
-    B, C = pixels(base), pixels(cur)
-
+def over_drawn(base, cur):
+    """How well a frame's motion shows where it crosses the sprite itself: of the pixels that differ from base (the
+    frame before, as anim lines it up) and are drawn in both, (how many, the mean Rec. 709 luma step from the old
+    color to the new, 0-255, colors times their alpha, rounded). A near leg swinging over a far leg of almost its shade
+    changes those pixels by a step of 2 or 3 and the motion doesn't read; a leg over a light belly, by 100. Pixels that
+    move onto or off the backdrop don't count (how they read depends on the backdrop). None when no moved pixel was
+    drawn in both frames."""
     def lum(c):
         return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) * c[3] / 255
-    steps = []
-    for i, c in enumerate(C):
-        if not c[3] or c == B[i]:
-            continue
-        x, y = i % w, i // w
-        ns = [C[j] for j, ok in ((i - 1, x > 0), (i + 1, x < w - 1), (i - w, y > 0), (i + w, y < h - 1))
-              if ok and C[j][3] and C[j] != c]
-        if ns:
-            steps.append(sum(abs(lum(c) - lum(n)) for n in ns) / len(ns))
-    return round(sum(steps) / len(steps)) if steps else None
+    steps = [abs(lum(c) - lum(b)) for b, c in zip(pixels(base), pixels(cur)) if b != c and b[3] and c[3]]
+    return (len(steps), round(sum(steps) / len(steps))) if steps else None
 
 
 def said_travel(clear, labels=None):
