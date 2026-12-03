@@ -130,13 +130,14 @@ LOOKING
       once one frame shows rows still and rows Y down are identical in every frame of the
       animation, every frame whose shift would light them up shows the unshifted diff too; a
       walk over a static shadow keeps every shift.
-      Steps: a looping walk (an id part starting walk, run, jog, sprint, march, sneak or
-      limp) of 4, 6, 8... frames ends with "steps: 4-7
-      against 0-3, mirrored: 27px differ (2%)": each frame of the second stride against the
-      first's, by shape after the bob, mirrored (front view: an id part down, up, front,
-      back) or as drawn (side: left, right, ...; unnamed, whichever fits), as a % of the
-      first stride's drawn px. A limp reads high. No threshold yet: no labelled set has
-      measured one (the examples read 0-4%).
+      Steps: a whole walk (an id part walk, run, jog, sprint, march, sneak or limp, or
+      +s/+ing: walk/down, hero_running) of 4, 6, 8... frames played forward or reverse ends
+      with "steps: 4-7 against 0-3, mirrored: 27px differ (2%); worst 8px, 6 against 2":
+      each frame of the second stride against the first's, by shape after the bob,
+      mirrored (the group id says down, up, front, back, north or south) or as drawn (left,
+      right, side, east, west; unnamed, whichever fits), as a % of the first stride's drawn
+      px (over 100% when they share little). A limp reads high. No threshold yet: no
+      labelled set has measured one (the examples read 0-4%).
       Tiles and overlays: frames that fill the canvas and are a ground tile (every pixel
       opaque) or a sparse overlay (at most 1/4 opaque: snow) also try every wrap-around scroll
       (shift --wrap), shown when it leaves strictly fewer pixels changed than the best plain
@@ -3949,7 +3950,8 @@ def animate(a, its, out):
     travel = said_travel(clear, [it.label for it in its])
     if travel:
         print(f"  {travel}")
-    steps = said_steps(clear, [it.label for it in its], walking=still_rows(clear, shape=True) is None) \
+    steps = said_steps(clear, [it.label for it in its], one[1], axis=lay[2][0][0] + (
+        its[0].doc.pivot(its[0].frame) or (frames[0].width // 2, 0))[0] if lay else None) \
         if one and way in ("forward", "reverse") and reps != 1 and GAIT.search(one[1]) else None
     if steps:
         print(f"  {steps}")
@@ -3997,60 +3999,78 @@ def said_travel(clear, labels=None):
             f"{top} row{'s' * (top != 1)} of headroom at its highest{at}")
 
 
-GAIT = re.compile(r"(^|[/_-])(walk|run|jog|sprint|march|sneak|limp)", re.I)  # a group anim reads strides in
+# the groups anim reads strides in: an id part that is one of these words, or it plus s/ing (walk/down, hero_running)
+GAIT = re.compile(r"(^|[/_-])(walk|run|jog|sprint|march|sneak|limp)(s|ing|ning|ging)?($|[/_\d-])", re.I)
+FRONT = {"down", "up", "front", "back", "south", "north"}
+SIDE = {"left", "right", "side", "east", "west"}
 
 
-FRONT = {"down", "up", "front", "back", "south", "north", "s", "n"}
-SIDE = {"left", "right", "side", "east", "west", "e", "w", "l", "r"}
-
-
-def facing_of(label):
-    """'front' for a frame id with a part that names a front or back view (walk/down/0, hero/up), 'side' for one that
-    names a side (walk/right/2, walk/w/0), None when no part says (walk/0): said_steps then lets the frames decide."""
-    parts = {p.lower() for p in label.split("/")}
+def facing_of(group):
+    """'front' for a group id with a part that names a front or back view (walk/down, hero/up), 'side' for one that
+    names a side (walk/right), None when no part says (walk): said_steps then lets the frames decide. Only the group's
+    id counts, not a frame's own name (walk/right/up is a pose)."""
+    parts = {p.lower() for p in group.split("/")}
     return "front" if parts & FRONT else "side" if parts & SIDE else None
 
 
-def said_steps(clear, labels, walking=True):
-    """anim's line comparing a walk's two steps: 'steps: 4-7 against 0-3, mirrored: 27px differ (2%); most 8px, 6
-    against 2'. A looping group of an even number of frames, 4 or more, whose legs move (walking: no rows stay put in
-    every frame), is two steps: each frame of the second half should strike the pose of the frame half a cycle before
-    it, mirrored (a walk seen from the front or back) or as drawn (from the side, the near and far legs trading
-    places). Each pair is compared by shape (which pixels are opaque, so the legs' shading doesn't count), at the
-    whole-sprite shift up to 2px that matches best (the bob). A group whose id names its view (facing_of: walk/down
-    mirrored, walk/right as drawn) is compared that way, so a bag on one hip doesn't turn a front view into a side
-    one; otherwise whichever of mirrored or as drawn matches the whole second half better is the one reported. anim asks only for a group whose name says it is a gait (GAIT: walk/down,
-    run, hero_walk), since a wing flap or a flame has no strides. A limp, one step short or stiff, leaves its frames far from their pairs;
-    an even walk differs by a few pixels. A figure only, with no threshold: no labelled set of walks has measured one
-    yet. None for anything else (an idle, a play-once, a part of a group)."""
+def said_steps(clear, labels, group="", axis=None):
+    """anim's line comparing a walk's two strides: 'steps: 4-7 against 0-3, mirrored: 27px differ (2%); most 8px, 6
+    against 2'. A looping group of an even number of frames, 4 or more, is two strides: each frame of the second half
+    should strike the pose of the frame half a cycle before it, mirrored (a walk seen from the front or back) or as
+    drawn (from the side, the near and far legs trading places). Each pair is compared by shape (which pixels are
+    opaque, so the legs' shading doesn't count): the second frame (mirrored, or not) is laid on the first where anim
+    placed it (by pivot; mirrored about the pivots' column, `axis`) and also stood on the first one's spot (their opaque boxes' bottom centres together, so a
+    sprite drawn off-centre mirrors about itself), each moved up to 2px each way, and the best fit counts (the bob). A group whose id names its view (facing_of: walk/down mirrored,
+    walk/right as drawn) is compared that way, so a bag on one hip doesn't turn a front view into a side one; otherwise
+    whichever of mirrored or as drawn fits the whole second half better is reported. A limp, one stride short or stiff,
+    leaves its frames far from their pairs; an even walk differs by a few pixels. The percent is of the first half's
+    opaque pixels, and passes 100% for halves that share little. A figure only, with no threshold: no labelled set of
+    walks has measured one yet. None for fewer than 4 frames, an odd number, or a first half with nothing drawn."""
     n = len(clear)
-    if not walking or n < 4 or n % 2:
+    if n < 4 or n % 2:
         return None
     h = n // 2
     mask = [c.getchannel("A").point(lambda v: 255 if v else 0) for c in clear]
+    total = sum(m.histogram()[255] for m in mask[:h])
+    if not total:
+        return None
 
-    def apart(x, y):  # the fewest pixels whose opacity differs, over the shifts of y up to 2px each way
-        return min(ImageChops.difference(x, ImageChops.offset(y, dx, dy) if (dx, dy) != (0, 0) else y).histogram()[255]
-                   for dy in range(-2, 3) for dx in range(-2, 3) if not shift_wraps(y, dx, dy))
+    def apart(x, y, at=(0, 0)):  # the fewest pixels whose opacity differs, y laid at `at` or stood on x's spot, each
+        # then moved up to 2px each way
+        bx, by = x.getbbox(), y.getbbox()
+        if not bx or not by:
+            return x.histogram()[255] + y.histogram()[255]
+        ox, oy = round((bx[0] + bx[2] - by[0] - by[2]) / 2), bx[3] - by[3]
+        W, H = x.size
+        P = 2 + max(W, H)  # a margin on every side, so no move wraps a pixel round an edge
+        big = Image.new("L", (W + 2 * P, H + 2 * P))
+        big.paste(x, (P, P))
+        best = None
+        for sx, sy in {at, (ox, oy)}:  # as anim placed them (by pivot), or box on box (a sprite off-centre)
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    other = Image.new("L", big.size)
+                    other.paste(y, (P + sx + dx, P + sy + dy))
+                    k = ImageChops.difference(big, other).histogram()[255]
+                    best = k if best is None else min(best, k)
+        return best
     drawn = [apart(mask[i], mask[i + h]) for i in range(h)]
-    flipped = [apart(mask[i], mask[i + h].transpose(Image.FLIP_LEFT_RIGHT)) for i in range(h)]
-    facing = facing_of(labels[0])
+    W = clear[0].width  # mirrored about the pivots' column when the frames have pivots (axis), else the canvas's middle
+    flip_at = (2 * axis - (W - 1), 0) if axis is not None else (0, 0)
+    flipped = [apart(mask[i], mask[i + h].transpose(Image.FLIP_LEFT_RIGHT), flip_at) for i in range(h)]
+    facing = facing_of(group)
     how, d = ("mirrored", flipped) if facing == "front" or (facing is None and sum(flipped) < sum(drawn)) \
         else ("as drawn", drawn)
-    total = sum(m.histogram()[255] for m in mask[:h])
     name = [lbl.rsplit("/", 1)[-1] for lbl in labels]
+
+    def span(ns):  # '4-7' for numbered frames in order, else the names: 'up,pass2'
+        if all(x.isdigit() for x in ns) and [int(x) for x in ns] == list(range(int(ns[0]), int(ns[0]) + len(ns))):
+            return f"{ns[0]}-{ns[-1]}"
+        return ",".join(ns)
     worst = max(range(h), key=lambda i: (d[i], -i))
-    pct = (200 * sum(d) + total) // (2 * total) if total else 0
-    return (f"steps: {name[h]}-{name[-1]} against {name[0]}-{name[h - 1]}, {how}: {sum(d)}px differ ({pct}%)"
-            + (f"; most {d[worst]}px, {name[worst + h]} against {name[worst]}" if sum(d) else ""))
-
-
-def shift_wraps(img, dx, dy):
-    """Whether ImageChops.offset(img, dx, dy) would carry an opaque pixel around an edge (it wraps): such a shift is
-    no plain move of the sprite, and said_steps skips it."""
-    w, h = img.size
-    box = img.getbbox()
-    return bool(box) and (box[0] + dx < 0 or box[2] + dx > w or box[1] + dy < 0 or box[3] + dy > h)
+    pct = (200 * sum(d) + total) // (2 * total)
+    return (f"steps: {span(name[h:])} against {span(name[:h])}, {how}: {sum(d)}px differ ({pct}%)"
+            + (f"; worst {d[worst]}px, {name[worst + h]} against {name[worst]}" if sum(d) else ""))
 
 
 def cmd_onion(a):

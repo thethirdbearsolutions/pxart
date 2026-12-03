@@ -52,12 +52,56 @@ def test_limp_is_flagged_by_its_number(tmp_path, capsys):
     n = int(line.split(": ")[2].split("px")[0])
     assert n >= 8, line
     assert line.endswith("2 against 0"), line
+    assert all(" then 0px" not in l for l in out.splitlines() if " vs " in l)  # the per-frame counts all move
 
 
 def test_side_view_compares_as_drawn(tmp_path, capsys):
     side = [r.replace("l", "o") for r in CONTACT_L]  # near and far legs trade colours, the shape stays
-    out = run(tmp_path, capsys, walk(CONTACT_L, PASSING, side, PASSING))
+    out = run(tmp_path, capsys, walk(CONTACT_L, PASSING, side, PASSING))  # unnamed: the frames decide
     assert steps_line(out) == ["steps: 2-3 against 0-1, as drawn: 0px differ (0%)"]
+
+
+def test_side_view_by_its_name_even_when_mirroring_fits(tmp_path, capsys):
+    # a symmetric stride fits mirrored and as drawn alike; walk/right says side, and frames named after poses
+    # (down, up) don't make it a front view
+    text = walk(CONTACT_L, PASSING, CONTACT_R, PASSING).replace("walk/", "walk/right/")
+    for i, pose in enumerate(["down", "pass1", "up", "pass2"]):
+        text = text.replace(f"@frame walk/right/{i}\n", f"@frame walk/right/{pose}\n")
+    (line,) = steps_line(run(tmp_path, capsys, text, "walk/right"))
+    assert line.startswith("steps: up,pass2 against down,pass1, as drawn: "), line
+
+
+def test_off_centre_sprite_mirrors_about_itself(tmp_path, capsys):
+    pad = lambda legs: ["...." + r for r in BODY + legs]  # noqa: E731  the sprite drawn 4px right of the middle
+    text = HEAD + "\n" + "".join(f"@frame walk/down/{i}\n" + "\n".join(r + "...." * 0 for r in pad(lg)) + "\n"
+                                 for i, lg in enumerate([CONTACT_L, PASSING, CONTACT_R, PASSING]))
+    assert steps_line(run(tmp_path, capsys, text, "walk/down")) == ["steps: 2-3 against 0-1, mirrored: 0px differ (0%)"]
+
+
+def test_mirrors_about_the_pivot(tmp_path, capsys):
+    # frame 1 is wider on one side (a prop at its right edge); pivots line the frames up, and the mirror turns on them
+    frames = [BODY + lg for lg in (CONTACT_L, PASSING, CONTACT_R, PASSING)]
+    frames[1] = [r + "......." + ("k" if n == len(frames[1]) - 1 else ".") for n, r in enumerate(frames[1])]
+    text = HEAD + "@anim walk/down pivot=4,8\n\n" + "".join(
+        f"@frame walk/down/{i}\n" + "\n".join(rows) + "\n" for i, rows in enumerate(frames))
+    (line,) = steps_line(run(tmp_path, capsys, text, "walk/down"))
+    assert line.startswith("steps: 2-3 against 0-1, mirrored: 1px differ"), line
+
+
+def test_a_walk_over_a_still_shadow_gets_steps(tmp_path, capsys):
+    # the shadow row never changes, so no row of legs is 'still' to tell a walk by: the name says it is one
+    text = (HEAD + "s #00000055\n\n" +
+            "".join(f"@frame walk/{i}\n" + "\n".join(BODY + lg + ["..ssss.."]) + "\n"
+                    for i, lg in enumerate([CONTACT_L, PASSING, SHUFFLE, PASSING])))
+    (line,) = steps_line(run(tmp_path, capsys, text))
+    assert int(line.split(": ")[2].split("px")[0]) >= 8, line
+
+
+def test_empty_first_half_gets_no_steps(tmp_path, capsys):
+    blank = ["........"] * 8
+    text = HEAD + "\n" + "".join(f"@frame walk/{i}\n" + "\n".join(rows) + "\n"
+                                 for i, rows in enumerate([blank, blank, BODY + CONTACT_L, BODY + PASSING]))
+    assert not steps_line(run(tmp_path, capsys, text))
 
 
 def test_a_bob_does_not_count(tmp_path, capsys):
@@ -88,8 +132,9 @@ def test_only_a_gait_gets_steps(tmp_path, capsys):
     assert not steps_line(run(tmp_path, capsys, fly, "fly"))
     run_ = walk(CONTACT_L, PASSING, SHUFFLE, PASSING).replace("walk/", "hero_run/")
     assert steps_line(run(tmp_path, capsys, run_, "hero_run"))
-    assert not pxart.GAIT.search("rerun") and not pxart.GAIT.search("crawl")
-    assert all(pxart.GAIT.search(g) for g in ["walk/down", "Walk", "hero-run/left", "walk_cave/right", "sneak"])
+    assert not any(pxart.GAIT.search(g) for g in ["rerun", "crawl", "runes", "runway", "sneakers", "limpet", "walker"])
+    assert all(pxart.GAIT.search(g) for g in ["walk/down", "Walk", "hero-run/left", "walk_cave/right", "sneak",
+                                              "running", "walks", "walk2", "limping/left"])
 
 
 def test_part_of_a_group_gets_no_steps(tmp_path, capsys):
@@ -100,20 +145,20 @@ def test_part_of_a_group_gets_no_steps(tmp_path, capsys):
 def test_reverse_names_frames_as_played(tmp_path, capsys):
     out = run(tmp_path, capsys, walk(CONTACT_L, PASSING, CONTACT_R, SHUFFLE, anim="@anim walk direction=reverse"))
     (line,) = steps_line(out)
-    assert line.startswith("steps: 1-0 against 3-2, ")
+    assert line.startswith("steps: 1,0 against 3,2, ")
 
 
 def test_example_walk_is_even():
     import subprocess
     out = subprocess.run([sys.executable, str(ROOT / "pxart.py"), "anim", "hero.px:walk/down"],
                          cwd=ROOT / "examples" / "02-animation", capture_output=True, text=True).stdout
-    assert "  steps: 4-7 against 0-3, mirrored: 27px differ (2%); most 8px, 6 against 2" in out.splitlines()
+    assert "  steps: 4-7 against 0-3, mirrored: 27px differ (2%); worst 8px, 6 against 2" in out.splitlines()
 
 
 def test_facing_comes_from_the_id_when_it_names_one():
-    assert pxart.facing_of("walk/down/0") == "front" and pxart.facing_of("hero/Up/walk/3") == "front"
-    assert pxart.facing_of("walk/right/2") == "side" and pxart.facing_of("walk/w/0") == "side"
-    assert pxart.facing_of("walk/0") is None and pxart.facing_of("walkdown/0") is None
+    assert pxart.facing_of("walk/down") == "front" and pxart.facing_of("hero/Up/walk") == "front"
+    assert pxart.facing_of("walk/right") == "side" and pxart.facing_of("walk/west") == "side"
+    assert pxart.facing_of("walk") is None and pxart.facing_of("walkdown") is None and pxart.facing_of("walk/w") is None
 
 
 def test_lopsided_front_view_stays_mirrored(tmp_path, capsys):

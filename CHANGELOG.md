@@ -21,7 +21,7 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
   ```
   $ pxart anim hero.px:walk/down
-    steps: 4-7 against 0-3, mirrored: 27px differ (2%); most 8px, 6 against 2
+    steps: 4-7 against 0-3, mirrored: 27px differ (2%); worst 8px, 6 against 2
   ```
 
   (PX-14)
