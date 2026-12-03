@@ -203,7 +203,9 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   pixel-identical and the legs keep their shape in every frame (an idle; a walk frame
   whose legs happen to stay put reads as its bob, `shift +0,+1 then 23px`), and for the
   rise and the fall of one breath alike; a ground tile or a sparse overlay like falling
-  snow that scrolls with wrap-around reads `shift -1,+4 (wrap)`), `onion` (B over A drawn
+  snow that scrolls with wrap-around reads `shift -1,+4 (wrap)`; a looping walk or run (by its name) of an even number of frames ends with
+  `steps: 4-7 against 0-3, mirrored: 27px differ (2%)`, each frame of its second stride against the matching frame of
+  the first, mirrored for a front view, so a limp shows as a large number), `onion` (B over A drawn
   as a red silhouette, and a printed readout of how B's edges moved from A's, like `top -1,
   bottom +0`, for a 1px jump too faint to see, and the best shift, or for two different
   characters `different sprites: edges only`; `--feet N` or `--rows Y0-Y1` reads only
