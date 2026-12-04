@@ -134,18 +134,18 @@ def test_a_missing_piece_is_an_error_naming_it_and_its_first_cell(pond, capsys):
     code, err = run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
                     "-o", pond / "isle.map")
     assert code == 1 and "E_SELECT" in err
-    assert "shore/n-w-nw (3 cells, first at column 7, row 3, line 7)" in err and "--dry-run" in err
+    assert "shore/n-w-nw (3 cells, first at cell 7,3, line 7)" in err and "--dry-run" in err
     assert not (pond / "isle.map").exists()
 
 
 def test_dry_run_lists_every_piece_and_which_are_missing(pond, capsys):
     write_set(pond / "tiles.px", [p for p in blob_sets() if pxart.piece_name(p) != "none"])
     assert run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
-               "--dry-run")[0] == 0
+               "--dry-run")[0] == 1  # the real run would fail
     out = capsys.readouterr().out
     assert "25 land cells need 16 pieces of" in out and "1 missing" in out
-    assert "  shore/none: 1 cell, first at column 8, row 4 (line 8); missing" in out
-    assert "  shore/n-w-nw: 3 cells, first at column 7, row 3 (line 7); have" in out
+    assert "  shore/none: 1 cell, first at cell 8,4 (line 8); missing" in out
+    assert "  shore/n-w-nw: 3 cells, first at cell 7,3 (line 7); have" in out
     assert "(dry run; nothing written)" in out and not list(pond.glob("*-tiled.map"))
 
 
@@ -245,3 +245,43 @@ def test_frames_not_named_for_neighbours_are_noted(pond, capsys):
     out = capsys.readouterr().out
     assert "1 frame not named for its land neighbours, never picked: shore/corner" in out
     assert "never picked, since a corner counts only when both its sides are land: shore/ne" in out
+
+
+def test_dry_run_with_every_piece_exits_0_and_o_defaults_to_in_tiled(pond, capsys):
+    assert run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L", "--dry-run")[0] == 0
+    assert "would write" in capsys.readouterr().out and not (pond / "island-tiled.map").exists()
+    assert run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L")[0] == 0
+    assert (pond / "island-tiled.map").read_text().startswith("# autotiled by: ")
+    # its own output again: written over, since autotile made it
+    assert run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L")[0] == 0
+
+
+def test_an_out_autotile_did_not_write_is_kept_unless_replace(pond, capsys):
+    (pond / "hand.map").write_text("w water.px\n\nww\n")
+    code, err = run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
+                    "-o", pond / "hand.map")
+    assert code == 1 and "--replace" in err and (pond / "hand.map").read_text() == "w water.px\n\nww\n"
+    assert run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
+               "-o", pond / "hand.map", "--replace")[0] == 0
+
+
+def test_its_own_output_as_in_points_back_to_the_source(pond, capsys):
+    assert run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
+               "-o", pond / "rooms" / "isle.map")[0] == 0
+    code, err = run("autotile", pond / "rooms" / "isle.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
+                    "-o", pond / "again.map")
+    assert code == 1 and "autotile's own output" in err and "island.map" in err
+
+
+def test_a_set_with_no_pieces_is_an_error(pond, capsys):
+    (pond / "caps.px").write_text("pxart 1\ng #00ff00\n\n@frame shore/N-E\ngg\ngg\n")
+    code, err = run("autotile", pond / "island.map", "--set", f"{pond / 'caps.px'}:shore", "--land", "L", "--dry-run")
+    assert code == 1 and "E_SELECT" in err and "lowercase" in err
+
+
+def test_a_char_with_no_legend_line_is_a_warning(pond, capsys):
+    (pond / "bare.map").write_text("~~~\n~L~\n~~~\n")
+    assert run("autotile", pond / "bare.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
+               "-o", pond / "o.map")[0] == 0
+    out = capsys.readouterr().out
+    assert "WARNING: " in out and "draws '~' with no legend line" in out
