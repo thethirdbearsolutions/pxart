@@ -964,9 +964,10 @@ WORLDS = """WORLDS (pxart help worlds)
       objects (class door), each the rectangle of cells its char is drawn on, with target
       (the other's .tmj), entry (the other's name) and the pair's {...} as properties
       (trigger: touch, the default, or use; target and entry are the compiler's; each value
-      a string, number or true/false). An end can be {"at": "hut h", "requires": "key"} for
-      properties of that door alone (locked going in, free coming out); it also gets the
-      pair's {...}, and a key set in both is an error.
+      a string, number or true/false). An end can be {"at": "shore H", "requires": "key"}
+      for properties of the door drawn in that room alone, the way out of it: a key to go
+      from the shore into the hut, free back out. It also gets the pair's {...}, and a key
+      set in both is an error.
       Variant tiles: a legend line may list tiles, '1 sand.png sand2.png sand3.png' (two or
       more, each a .png or .px[:frame], quoted if it has spaces). Each cell drawn with 1
       gets one, picked by cell_hash(room, x, y), the room being the map's file name without
@@ -11947,10 +11948,25 @@ def json_spans(text, key):
     """Where each element of each element of the top-level list `key` sits in text: [[(start, end), ...], ...] (a
     door pair's ends and its {...}), so an error about one end points at that end. [] when it can't be found."""
     dec, ws = json.JSONDecoder(), " \t\r\n"
-    m = re.search(r'"%s"\s*:\s*\[' % re.escape(key), text)
-    if not m:
+    top, depth, i = None, 0, 0
+    while i < len(text):  # the last "key": [ at depth 1 (json.loads keeps the last of a repeated key)
+        c = text[i]
+        if c == '"':
+            try:
+                word, j = dec.raw_decode(text, i)
+            except ValueError:
+                return []
+            m = re.compile(r"\s*:\s*\[").match(text, j)
+            if depth == 1 and word == key and m:
+                top = m.end()
+            i = j
+            continue
+        depth += c in "[{"
+        depth -= c in "]}"
+        i += 1
+    if top is None:
         return []
-    out, i = [], m.end()
+    out, i = [], top
 
     def skip(i):
         while i < len(text) and (text[i] in ws or text[i] == ","):
@@ -12014,14 +12030,17 @@ class WorldSrc:
         """span (start, end): look for token there first (one end of a door pair), else at the span's start."""
         n = c = None
         if span is not None:
-            at = self.text.find(json.dumps(token), *span) if token is not None else -1
+            m = re.compile(re.escape(json.dumps(token)) + r"\s*:").search(self.text, *span) if token is not None \
+                else None
+            m = m or (re.compile(re.escape(json.dumps(token))).search(self.text, *span) if token is not None else None)
+            at = m.start() if m else -1
             at = at if at >= 0 else span[0]
             n, c = self.text.count("\n", 0, at) + 1, at - (self.text.rfind("\n", 0, at) + 1) + 1
         elif token is not None:
             n, c = json_at(self.text, token)
         self.issues.append(Issue(code, msg, str(self.path), n, col=c))
 
-    def room(self, rid, token):
+    def room(self, rid, token, span=None):
         """The room's RoomSrc (read once), or None when there's no rooms/<rid>.map (an issue)."""
         if rid in self.rooms:
             return self.rooms[rid]
@@ -12029,7 +12048,7 @@ class WorldSrc:
         if not p.is_file():
             there = sorted(q.stem for q in (self.path.parent / "rooms").glob("*.map"))
             self.err(f"room {rid!r}: no {posix_rel(p, self.path.parent)} (a room is rooms/<name>.map beside "
-                     f"{self.path.name}){guess(rid, there)}", token)
+                     f"{self.path.name}){guess(rid, there)}", token, span=span)
             self.rooms[rid] = None
             return None
         self.rooms[rid] = RoomSrc(p)
@@ -12071,10 +12090,11 @@ class WorldSrc:
             elif isinstance(v, (dict, list)) or v is None:
                 self.err(f"{label}: property {k!r} is a string, number or true/false", k, span=span)
 
-    def door_end(self, end, token):
+    def door_end(self, end, token, span=None):
         m = re.match(r"^\s*(\S+)\s+(\S)\s*$", end) if isinstance(end, str) else None
         if not m or not ROOM_RE.match(m.group(1)):
-            self.err(f"door end {end!r}: write 'ROOM CHAR', a room and the char drawn at the door ('point D')", token)
+            self.err(f"door end {end!r}: write 'ROOM CHAR', a room and the char drawn at the door ('point D')", token,
+                     span=span)
             return None
         return m.group(1), m.group(2)
 
@@ -12095,6 +12115,10 @@ class WorldSrc:
                          f"own; got {json.dumps(pair)}", token)
                 continue
             shared = pair[2] if len(pair) == 3 else {}
+            if "at" in shared:
+                self.err(f"door {token!r}: \"at\" goes in an end, not in the pair's {{...}}: "
+                         '[{"at": "shore H", "requires": "key"}, "hut h"]', "at", span=where(2))
+                shared = {k: v for k, v in shared.items() if k != "at"}
             self.door_props(shared, f"door {token!r} (the pair's {{...}}, for both doors)", where(2))
             own, names = [], []
             for ei, e in enumerate(pair[:2]):
@@ -12106,7 +12130,7 @@ class WorldSrc:
                         at = None
                     props = {k: v for k, v in e.items() if k != "at"}
                     self.door_props(props, f"door {at or token!r}", where(ei))
-                    for k in sorted(set(props) & set(shared)):
+                    for k in sorted(set(props) & set(shared)) if at else ():
                         self.err(f"door {at!r}: {k!r} is set on the pair and on this end; set it in one place (the "
                                  "pair's {...} is for both doors)", k, span=where(ei))
                     own.append(dict(shared, **props))
@@ -12116,27 +12140,27 @@ class WorldSrc:
                     names.append(e)
             if None in names:
                 continue
-            a, b = self.door_end(names[0], names[0]), self.door_end(names[1], names[1])
+            a, b = self.door_end(names[0], names[0], where(0)), self.door_end(names[1], names[1], where(1))
             pair = names
             if not a or not b:
                 continue
             if a == b:
-                self.err(f"door {pair[0]!r} is paired with itself", pair[0], "E_DOOR")
+                self.err(f"door {pair[0]!r} is paired with itself", pair[0], "E_DOOR", span=where(1))
                 continue
             ok = True
-            for (rid, ch), token in ((a, pair[0]), (b, pair[1])):
+            for ei, ((rid, ch), token) in enumerate(((a, pair[0]), (b, pair[1]))):
                 if (rid, ch) in ends:
                     self.err(f"door '{rid} {ch}' is in two pairs ({ends[(rid, ch)]!r} and this one); a door leads "
-                             "to one place", token, "E_DOOR")
+                             "to one place", token, "E_DOOR", span=where(ei))
                     ok = False
                     continue
                 ends[(rid, ch)] = token
-                src = self.room(rid, token)
+                src = self.room(rid, token, where(ei))
                 if src is None:
                     ok = False
                 elif ch not in src.cells:
                     self.err(f"door '{rid} {ch}': no {ch!r} drawn in {posix_rel(src.path, self.path.parent)}"
-                             + guess(ch, src.cells), token, "E_DOOR")
+                             + guess(ch, src.cells), token, "E_DOOR", span=where(ei))
                     ok = False
                 elif src.rect(ch) is None:
                     cells = src.cells[ch]

@@ -2674,3 +2674,33 @@ def test_pair_property_error_says_it_is_the_pairs(tmp_path):
                                    "doors": [["a D", "b d", {"requires": ["key"]}]]})
     assert "door 'a D' (the pair's {...}, for both doors): property 'requires' is a string" in run_err(
         "export", src, "--tiled")
+
+
+def test_at_in_the_pairs_braces_is_an_error(tmp_path):
+    src = two_rooms(tmp_path, src={"layout": ["a"], "start": {"room": "a", "at": "@"},
+                                   "doors": [["a D", "b d", {"at": "b d", "requires": "key"}]]})
+    assert "\"at\" goes in an end, not in the pair's {...}" in run_err("export", src, "--tiled")
+
+
+def test_an_end_with_no_at_gets_one_error_not_door_none(tmp_path):
+    src = two_rooms(tmp_path, src={"layout": ["a"], "start": {"room": "a", "at": "@"},
+                                   "doors": [[{"trigger": "use"}, "b d", {"trigger": "use"}]]})
+    msg = run_err("export", src, "--tiled")
+    assert 'names its door with "at"' in msg and "door None" not in msg and "set on the pair" not in msg
+
+
+def _at(msg, code_text):
+    import re as _re
+    return _re.search(r":(\d+):(\d+): " + _re.escape(code_text), msg).groups()
+
+
+def test_door_positions_use_the_top_level_doors_key_the_key_not_a_value_and_each_end(tmp_path):
+    src = two_rooms(tmp_path, src={"layout": ["a"], "start": {"room": "a", "at": "@"}, "doors": []})
+    src.write_text('{"layout": ["a"], "start": {"room": "a", "at": "@"},\n'
+                   ' "doors": [\n'
+                   '  ["a D", "b d"],\n'
+                   '  [{"at": "b Q", "note": "requires",\n'
+                   '    "requires": [1]}, "a D"]]}\n')
+    msg = run_err("export", src, "--tiled")
+    assert _at(msg, "E_WORLD: door 'b Q': property 'requires'") == ("5", "5")  # the key, not the value on line 4
+    assert _at(msg, "E_DOOR: door 'a D' is in two pairs") == ("5", "23")  # this pair's end, not the first pair

@@ -17,8 +17,8 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 ### Added
 
 - **A door in `world.src.json` can have properties of its own,** so a door can need a key going in and be free
-  coming out. Write that end as `{"at": "hut h", "requires": "key"}` in place of `"hut h"`; `export --tiled` puts
-  them on that door alone (PX-16).
+  coming out. Write the outside end as `{"at": "shore H", "requires": "key"}` in place of `"shore H"`;
+  `export --tiled` puts them on the shore's door alone (PX-16).
 
 ## 2026-12-03
 
