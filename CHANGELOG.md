@@ -12,6 +12,15 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-04
+
+### Added
+
+- **`autotile` picks each land cell's edge piece from its eight neighbours,** so a shore or cliff of any shape
+  draws with the right corners and no hand-written picker. Name each piece for its land neighbours
+  (`shore/n-e-ne`); a piece the set lacks is an error naming it, and `--dry-run` lists every piece the map needs
+  (PX-37).
+
 ## 2026-12-03
 
 ### Added

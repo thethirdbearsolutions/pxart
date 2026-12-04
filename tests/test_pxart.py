@@ -16524,7 +16524,7 @@ def test_top_help_no_longer_the_whole_reference(capsys):
 def test_commands_by_topic():
     got = pxart.commands_by_topic()
     assert list(got) == ["LOOKING", "CHECKING", "EDITING", "DRAWING", "CONVERTING", "HELP"]
-    assert got["LOOKING"] == ["render", "sheet", "anim", "onion", "scene", "tint", "world"]
+    assert got["LOOKING"] == ["render", "sheet", "anim", "onion", "scene", "tint", "autotile", "world"]
     assert "frames" in got["CHECKING"] and "transpose" in got["DRAWING"] and "flood" in got["DRAWING"]
     assert got["CONVERTING"] == ["export", "from-png"] and got["HELP"] == ["help"]
 
@@ -17956,6 +17956,9 @@ def error_cases(t):
         ["onion", m, f, "-o", png], ["onion", f"{f}:walk/0", f"{f}:walk/1", "-o", png, "--rows", "x"],
         ["scene", "-o", png, f"{m}@0,0"], ["scene", "-o", png, f"{f}:walk/0"], ["scene", "-o", png, "--tint", "zz"],
         ["tint", t / "missing.png", "#000000"], ["tint", t / "a.png", "nope"],
+        ["autotile", t / "missing.map", "--set", f"{f}:walk", "--land", "L", "-o", t / "o.map"],
+        ["autotile", t / "missing.map", "--set", f, "--land", "L", "-o", t / "o.map"],
+        ["autotile", t / "missing.map", "--set", f"{m}:shore", "--land", "L", "-o", t / "o.map"],
         ["world", t / "missing.world", "-o", png], ["world", f, "-o", png], ["world", t / "w.world", "--scale", "0"],
         ["stats", m], ["stats", f"{f}:nope"], ["stats", f, "--at", "9,9"], ["stats", f, "--at", "x"],
         ["diff", m, f], ["diff", f"{f}:walk/0", f"{f}:walk/0", "--variant", "x"], ["diff", f, f"{f}:walk/0"],
@@ -23822,8 +23825,9 @@ def test_help_all_does_not_grow(capsys):
     # 73566 with a single-frame crop keeping its pivot (PX-72), in a clause. 73578 with its ms too (PX-75).
     # 73644 with FILE:GROUP/, the group alone (PX-73), in a line and a clause. 74326 with anim's steps figure
     # (PX-14), a walk's two strides compared so a limp reads as a number, which groups and views, in eight.
+    # 76087 with autotile (PX-37), a new command: its usage, how pieces are named and picked, in twenty.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 74326
+    assert len(capsys.readouterr().out.encode()) <= 76087
 
 
 def test_help_says_each_shared_rule_once():

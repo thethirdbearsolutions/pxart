@@ -243,6 +243,13 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   pixel for pixel, in every variant. A new OUT's header says how it was made (`# composed by:
   pxart compose --map room.map -o room.px`, paths from its folder), so a variant `WARNING` about
   it can offer composing it again once the map's sprites have that variant.
+- **Autotiles:** `autotile island.map --set tiles.px:shore --land L -o isle.map` replaces every
+  `L` cell with the piece of `tiles.px:shore` that fits its eight neighbours, so a shore of any
+  shape gets the right edges and corners. A piece is named for the neighbours that are land
+  (`shore/n-e-ne`, `shore/none`; 47 pieces cover every shape, or 16 for a set without
+  corners). A piece the set lacks is an error naming it and its first cell, and `--dry-run`
+  lists every piece the map needs (exiting 1 when one is missing). Edit `island.map` and run it
+  again; `isle.map`'s first line says how, and autotile won't take it as IN.
 - **Checking:** `check` (format errors, size, off-palette colors, color budget, unused
   keys; an empty `.px` is a warning, which `--strict` fails; a `@variant base` fails as `E_BAD_ID`, since `base` is
   the base palette's name (`%base`, `--variant base`) and its colors never draw; `.map` tilemaps too; `check crossover/` checks every `.px` and `.map` under it;
