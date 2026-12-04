@@ -23825,9 +23825,9 @@ def test_help_all_does_not_grow(capsys):
     # 73566 with a single-frame crop keeping its pivot (PX-72), in a clause. 73578 with its ms too (PX-75).
     # 73644 with FILE:GROUP/, the group alone (PX-73), in a line and a clause. 74326 with anim's steps figure
     # (PX-14), a walk's two strides compared so a limp reads as a number, which groups and views, in eight.
-    # 75968 with autotile (PX-37), a new command: its usage, how pieces are named and picked, in nineteen.
+    # 76087 with autotile (PX-37), a new command: its usage, how pieces are named and picked, in twenty.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 75968
+    assert len(capsys.readouterr().out.encode()) <= 76087
 
 
 def test_help_says_each_shared_rule_once():

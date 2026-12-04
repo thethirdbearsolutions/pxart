@@ -174,7 +174,8 @@ def test_a_set_with_no_inland_piece_leaves_inland_cells_to_the_land_legend(pond,
     (pond / "big.map").write_text("w water.px\nL water.px\n\nwwwww\nwLLLw\nwLLLw\nwLLLw\nwwwww\n")
     assert run("autotile", pond / "big.map", "--set", f"{pond / 'edges.px'}:shore", "--land", "L",
                "-o", pond / "out.map")[0] == 0
-    assert "the inside keeps L's own legend line" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "from 8 pieces of" in out and "no inland piece, so inland cells keep L's own legend line" in out
     text = (pond / "out.map").read_text()
     assert "L water.px" in text and text.split("\n\n", 1)[1].split()[2][2] == "L"
 
@@ -285,3 +286,63 @@ def test_a_char_with_no_legend_line_is_a_warning(pond, capsys):
                "-o", pond / "o.map")[0] == 0
     out = capsys.readouterr().out
     assert "WARNING: " in out and "draws '~' with no legend line" in out
+
+
+def test_header_quotes_what_needs_it_and_points_back(pond, capsys):
+    (pond / "my h.map").write_text(ISLAND)
+    assert run("autotile", pond / "my h.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
+               "-o", pond / "out dir" / "isle.map")[0] == 0
+    head = (pond / "out dir" / "isle.map").read_text().splitlines()[0]
+    assert "pxart autotile '../my h.map' --set ../tiles.px:shore --land L -o isle.map" in head
+    code, err = run("autotile", pond / "out dir" / "isle.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L")
+    assert code == 1 and err.endswith("my h.map")
+
+
+def test_a_stray_corner_frame_keeps_a_16_piece_set_by_sides(pond, capsys):
+    write_set(pond / "t16.px", blob_sets(corners=False), extra="@frame shore/ne\n" + "\n".join(["g" * 8] * 8) + "\n")
+    assert run("autotile", pond / "island.map", "--set", f"{pond / 't16.px'}:shore", "--land", "L",
+               "-o", pond / "o.map")[0] == 0
+    out = capsys.readouterr().out
+    assert "names no corners" in out and "never picked" in out
+
+
+def test_two_land_chars_are_one_land(pond, capsys):
+    (pond / "two.map").write_text("w water.px\n\nwwww\nwLGw\nwwww\n")
+    assert run("autotile", pond / "two.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L,G",
+               "-o", pond / "o.map")[0] == 0
+    rows = (pond / "o.map").read_text().split("\n\n", 1)[1].split()
+    text = (pond / "o.map").read_text()
+    assert f"{rows[1][1]} tiles.px:shore/e" in text and f"{rows[1][2]} tiles.px:shore/w" in text
+
+
+def test_a_short_row_ends_in_water(pond, capsys):
+    (pond / "rag.map").write_text("LLL\nL\n")
+    assert run("autotile", pond / "rag.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
+               "-o", pond / "o.map")[0] == 0
+    text = (pond / "o.map").read_text()
+    rows = text.split("\n")[-3:-1]
+    # the cell under the top row's middle is past the short row's end: water, so the middle has no land south
+    assert f"{rows[0][1]} tiles.px:shore/n-e-w-ne-nw" in text
+
+
+def test_a_repeated_legend_line_is_left_out_when_paths_move(pond, capsys):
+    (pond / "dup.map").write_text("w nothing.px\nw water.px\n\nwww\nwLw\nwww\n")
+    assert run("autotile", pond / "dup.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L",
+               "-o", pond / "sub" / "o.map")[0] == 0
+    assert "is left out" in capsys.readouterr().out
+    assert "nothing.px" not in (pond / "sub" / "o.map").read_text()
+    assert run("check", pond / "sub" / "o.map")[0] == 0
+
+
+def test_set_variant_and_non_map_in_are_errors(pond, capsys):
+    code, err = run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore%night", "--land", "L")
+    assert code == 1 and "takes no %variant" in err
+    code, err = run("autotile", pond / "tiles.px", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L")
+    assert code == 1 and "a .map file" in err
+
+
+def test_dry_run_with_missing_pieces_says_it_would_fail(pond, capsys):
+    write_set(pond / "tiles.px", [p for p in blob_sets() if pxart.piece_name(p) != "none"])
+    assert run("autotile", pond / "island.map", "--set", f"{pond / 'tiles.px'}:shore", "--land", "L", "--dry-run")[0] == 1
+    out = capsys.readouterr().out
+    assert "would fail: 1 piece missing (dry run; nothing written)" in out and "would write" not in out
