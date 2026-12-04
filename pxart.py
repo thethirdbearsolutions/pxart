@@ -963,7 +963,9 @@ WORLDS = """WORLDS (pxart help worlds)
       feet (bottom centre) of the one cell shore.map draws '@' on. A door pair is two door
       objects (class door), each the rectangle of cells its char is drawn on, with target
       (the other's .tmj), entry (the other's name) and the pair's {...} as properties
-      (trigger: touch, the default, or use; target and entry are the compiler's).
+      (trigger: touch, the default, or use; target and entry are the compiler's). An end
+      can be {"at": "hut h", "requires": "key"} for properties of that door alone (locked
+      going in, free coming out); a key set both there and in the pair's {...} is an error.
       Variant tiles: a legend line may list tiles, '1 sand.png sand2.png sand3.png' (two or
       more, each a .png or .px[:frame], quoted if it has spaces). Each cell drawn with 1
       gets one, picked by cell_hash(room, x, y), the room being the map's file name without
@@ -12013,6 +12015,18 @@ class WorldSrc:
         if not seen:
             self.err('"layout" places no room', "layout")
 
+    def door_props(self, props, at):
+        """A door's own properties, as a pair's {...} or an end's: none the compiler writes, trigger touch or use,
+        each value a string, number or true/false."""
+        for k, v in props.items():
+            if k in DOOR_RESERVED:
+                self.err(f"door {at!r}: {k!r} is written by the compiler from the pair itself", k)
+            elif k == "trigger" and v not in ("touch", "use"):
+                self.err(f"door {at!r}: trigger is 'touch' (the default) or 'use' (fires on world.use), not {v!r}",
+                         k, "E_DOOR")
+            elif isinstance(v, (dict, list)) or v is None:
+                self.err(f"door {at!r}: property {k!r} is a string, number or true/false", k)
+
     def door_end(self, end, token):
         m = re.match(r"^\s*(\S+)\s+(\S)\s*$", end) if isinstance(end, str) else None
         if not m or not ROOM_RE.match(m.group(1)):
@@ -12025,22 +12039,39 @@ class WorldSrc:
             return self.err('"doors" is a list of pairs: [["point D", "tower d"]]', "doors")
         ends = {}
         for pair in doors:
-            token = pair[0] if isinstance(pair, list) and pair and isinstance(pair[0], str) else "doors"
-            if not (isinstance(pair, list) and len(pair) in (2, 3) and all(isinstance(e, str) for e in pair[:2])
+            token = next((e if isinstance(e, str) else e.get("at") for e in pair[:2]
+                          if isinstance(e, str) or isinstance(e, dict) and isinstance(e.get("at"), str)),
+                         "doors") if isinstance(pair, list) else "doors"
+            if not (isinstance(pair, list) and len(pair) in (2, 3) and all(isinstance(e, (str, dict)) for e in pair[:2])
                     and (len(pair) == 2 or isinstance(pair[2], dict))):
                 self.err('a door pair is ["ROOM CHAR", "ROOM CHAR"], and optionally {"trigger": "use", ...} for '
-                         f"both doors' properties; got {json.dumps(pair)}", token)
+                         'both doors\' properties, or an end as {"at": "ROOM CHAR", "trigger": "use", ...} for its '
+                         f"own; got {json.dumps(pair)}", token)
                 continue
-            a, b = self.door_end(pair[0], pair[0]), self.door_end(pair[1], pair[1])
-            extra = pair[2] if len(pair) == 3 else {}
-            for k, v in extra.items():
-                if k in DOOR_RESERVED:
-                    self.err(f"door {pair[0]!r}: {k!r} is written by the compiler from the pair itself", k)
-                elif k == "trigger" and v not in ("touch", "use"):
-                    self.err(f"door {pair[0]!r}: trigger is 'touch' (the default) or 'use' (fires on "
-                             f"world.use), not {v!r}", k, "E_DOOR")
-                elif isinstance(v, (dict, list)) or v is None:
-                    self.err(f"door {pair[0]!r}: property {k!r} is a string, number or true/false", k)
+            shared = pair[2] if len(pair) == 3 else {}
+            self.door_props(shared, token)
+            own, names = [], []
+            for e in pair[:2]:
+                if isinstance(e, dict):
+                    at = e.get("at")
+                    if not isinstance(at, str):
+                        self.err(f'door end {json.dumps(e)}: an end with properties names its door with "at": '
+                                 '{"at": "hut h", "trigger": "use"}', token)
+                        at = None
+                    props = {k: v for k, v in e.items() if k != "at"}
+                    self.door_props(props, at or token)
+                    for k in sorted(set(props) & set(shared)):
+                        self.err(f"door {at!r}: {k!r} is set on the pair and on this end; set it in one place (the "
+                                 "pair's {...} is for both doors)", k)
+                    own.append(dict(shared, **props))
+                    names.append(at)
+                else:
+                    own.append(dict(shared))
+                    names.append(e)
+            if None in names:
+                continue
+            a, b = self.door_end(names[0], names[0]), self.door_end(names[1], names[1])
+            pair = names
             if not a or not b:
                 continue
             if a == b:
@@ -12068,7 +12099,7 @@ class WorldSrc:
                                                  "a wide doorway is a row of them)", ch=ch))
                     ok = False
             if ok:
-                self.doors.append((a, b, extra))
+                self.doors.append((a, b, own[0], own[1]))
         for (rid, _), token in ends.items():
             if rid not in self.placed and rid not in self.interiors and self.rooms.get(rid):
                 self.interiors.append(rid)
@@ -12139,9 +12170,9 @@ def compile_world(src_path, tile, finder):
     if issues:
         return None, issues, warns, notes, None
     doors = {r: [] for r in rooms}
-    for (ra, ca), (rb, cb), extra in w.doors:
-        doors[ra].append((ca, w.tmj(rb), cb, extra))
-        doors[rb].append((cb, w.tmj(ra), ca, extra))
+    for (ra, ca), (rb, cb), extra_a, extra_b in w.doors:
+        doors[ra].append((ca, w.tmj(rb), cb, extra_a))
+        doors[rb].append((cb, w.tmj(ra), ca, extra_b))
     out, kept = {}, {}
     for rid in w.placed + w.interiors:
         s = rooms[rid]

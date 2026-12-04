@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-04
+
+### Added
+
+- **A door in `world.src.json` can have properties of its own,** so a door can need a key going in and be free
+  coming out. Write that end as `{"at": "hut h", "requires": "key"}` in place of `"hut h"`; `export --tiled` puts
+  them on that door alone (PX-16).
+
 ## 2026-12-03
 
 ### Added

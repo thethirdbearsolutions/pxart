@@ -2621,3 +2621,39 @@ def test_parity_pxart_example_map_variants(tmp_path, rel):
         extra = ["--tileset", tmp_path / "stone.tsj"]
     assert run("export", m, "--tiled", *extra) == 0
     assert same_pixels(tiled_render(m.with_suffix(".tmj")), scene_render(m, tmp_path / "s.png"))
+
+
+# ---------------------------------------------------------------- door properties per end (PX-16, 3B)
+
+def test_compile_door_end_properties_go_on_that_door_alone(tmp_path):
+    src = two_rooms(tmp_path, src={"layout": ["a"], "start": {"room": "a", "at": "@"},
+                                   "doors": [[{"at": "a D", "trigger": "use", "requires": "key"}, "b d"]]})
+    g = compile_ok(src)
+    da = next(o for o in objs(tmj(g, "a"), "world") if o["type"] == "door")
+    db = next(o for o in objs(tmj(g, "b"), "world") if o["type"] == "door")
+    pa = {p["name"]: p["value"] for p in da["properties"]}
+    pb = {p["name"]: p["value"] for p in db["properties"]}
+    assert pa == {"entry": "d", "target": "b.tmj", "trigger": "use", "requires": "key"}
+    assert pb == {"entry": "D", "target": "a.tmj"}  # the way back is free
+
+
+def test_compile_door_pair_and_end_properties_add_up(tmp_path):
+    src = two_rooms(tmp_path, src={"layout": ["a"], "start": {"room": "a", "at": "@"},
+                                   "doors": [["a D", {"at": "b d", "requires": "key"}, {"trigger": "use"}]]})
+    g = compile_ok(src)
+    pa = {p["name"]: p["value"] for p in next(o for o in objs(tmj(g, "a"), "world") if o["type"] == "door")["properties"]}
+    pb = {p["name"]: p["value"] for p in next(o for o in objs(tmj(g, "b"), "world") if o["type"] == "door")["properties"]}
+    assert pa["trigger"] == pb["trigger"] == "use" and "requires" not in pa and pb["requires"] == "key"
+
+
+@pytest.mark.parametrize("doors, said", [
+    ([[{"at": "a D", "trigger": "step"}, "b d"]], "trigger is 'touch' (the default) or 'use'"),
+    ([[{"at": "a D", "target": "x"}, "b d"]], "'target' is written by the compiler"),
+    ([[{"at": "a D", "trigger": "use"}, "b d", {"trigger": "use"}]], "set it in one place"),
+    ([[{"trigger": "use"}, "b d"]], 'names its door with "at"'),
+    ([[{"at": "a D", "x": [1]}, "b d"]], "is a string, number or true/false"),
+    ([[{"at": "a Q"}, "b d"]], "no 'Q' drawn"),
+])
+def test_compile_door_end_errors(tmp_path, doors, said):
+    src = two_rooms(tmp_path, src={"layout": ["a"], "start": {"room": "a", "at": "@"}, "doors": doors})
+    assert said in run_err("export", src, "--tiled")
