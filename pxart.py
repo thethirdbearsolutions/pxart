@@ -963,9 +963,10 @@ WORLDS = """WORLDS (pxart help worlds)
       feet (bottom centre) of the one cell shore.map draws '@' on. A door pair is two door
       objects (class door), each the rectangle of cells its char is drawn on, with target
       (the other's .tmj), entry (the other's name) and the pair's {...} as properties
-      (trigger: touch, the default, or use; target and entry are the compiler's). An end
-      can be {"at": "hut h", "requires": "key"} for properties of that door alone (locked
-      going in, free coming out); a key set both there and in the pair's {...} is an error.
+      (trigger: touch, the default, or use; target and entry are the compiler's; each value
+      a string, number or true/false). An end can be {"at": "hut h", "requires": "key"} for
+      properties of that door alone (locked going in, free coming out); it also gets the
+      pair's {...}, and a key set in both is an error.
       Variant tiles: a legend line may list tiles, '1 sand.png sand2.png sand3.png' (two or
       more, each a .png or .px[:frame], quoted if it has spaces). Each cell drawn with 1
       gets one, picked by cell_hash(room, x, y), the room being the map's file name without
@@ -11942,6 +11943,42 @@ def json_at(text, token):
     return text.count("\n", 0, i) + 1, i - (text.rfind("\n", 0, i) + 1) + 1
 
 
+def json_spans(text, key):
+    """Where each element of each element of the top-level list `key` sits in text: [[(start, end), ...], ...] (a
+    door pair's ends and its {...}), so an error about one end points at that end. [] when it can't be found."""
+    dec, ws = json.JSONDecoder(), " \t\r\n"
+    m = re.search(r'"%s"\s*:\s*\[' % re.escape(key), text)
+    if not m:
+        return []
+    out, i = [], m.end()
+
+    def skip(i):
+        while i < len(text) and (text[i] in ws or text[i] == ","):
+            i += 1
+        return i
+    try:
+        while True:
+            i = skip(i)
+            if i >= len(text) or text[i] == "]":
+                return out
+            if text[i] != "[":
+                _, i = dec.raw_decode(text, i)
+                out.append([])
+                continue
+            i, parts = i + 1, []
+            while True:
+                i = skip(i)
+                if text[i] == "]":
+                    i += 1
+                    break
+                _, j = dec.raw_decode(text, i)
+                parts.append((i, j))
+                i = j
+            out.append(parts)
+    except (ValueError, IndexError):
+        return out
+
+
 class WorldSrc:
     """A world.src.json read and checked: its rooms (placed by layout, then interiors: rooms only doors name), the
     start, the door pairs; issues say what's wrong, at file:line:col."""
@@ -11973,8 +12010,15 @@ class WorldSrc:
         self.read_doors(data.get("doors", []))
         self.read_start(data.get("start"))
 
-    def err(self, msg, token=None, code="E_WORLD"):
-        n, c = json_at(self.text, token) if token is not None else (None, None)
+    def err(self, msg, token=None, code="E_WORLD", span=None):
+        """span (start, end): look for token there first (one end of a door pair), else at the span's start."""
+        n = c = None
+        if span is not None:
+            at = self.text.find(json.dumps(token), *span) if token is not None else -1
+            at = at if at >= 0 else span[0]
+            n, c = self.text.count("\n", 0, at) + 1, at - (self.text.rfind("\n", 0, at) + 1) + 1
+        elif token is not None:
+            n, c = json_at(self.text, token)
         self.issues.append(Issue(code, msg, str(self.path), n, col=c))
 
     def room(self, rid, token):
@@ -12015,17 +12059,17 @@ class WorldSrc:
         if not seen:
             self.err('"layout" places no room', "layout")
 
-    def door_props(self, props, at):
+    def door_props(self, props, label, span=None):
         """A door's own properties, as a pair's {...} or an end's: none the compiler writes, trigger touch or use,
         each value a string, number or true/false."""
         for k, v in props.items():
             if k in DOOR_RESERVED:
-                self.err(f"door {at!r}: {k!r} is written by the compiler from the pair itself", k)
+                self.err(f"{label}: {k!r} is written by the compiler from the pair itself", k, span=span)
             elif k == "trigger" and v not in ("touch", "use"):
-                self.err(f"door {at!r}: trigger is 'touch' (the default) or 'use' (fires on world.use), not {v!r}",
-                         k, "E_DOOR")
+                self.err(f"{label}: trigger is 'touch' (the default) or 'use' (fires on world.use), not {v!r}",
+                         k, "E_DOOR", span=span)
             elif isinstance(v, (dict, list)) or v is None:
-                self.err(f"door {at!r}: property {k!r} is a string, number or true/false", k)
+                self.err(f"{label}: property {k!r} is a string, number or true/false", k, span=span)
 
     def door_end(self, end, token):
         m = re.match(r"^\s*(\S+)\s+(\S)\s*$", end) if isinstance(end, str) else None
@@ -12037,8 +12081,10 @@ class WorldSrc:
     def read_doors(self, doors):
         if not isinstance(doors, list):
             return self.err('"doors" is a list of pairs: [["point D", "tower d"]]', "doors")
-        ends = {}
-        for pair in doors:
+        ends, spans = {}, json_spans(self.text, "doors")
+        for pi, pair in enumerate(doors):
+            span = spans[pi] if pi < len(spans) else []
+            where = lambda i: span[i] if i < len(span) else None  # noqa: E731
             token = next((e if isinstance(e, str) else e.get("at") for e in pair[:2]
                           if isinstance(e, str) or isinstance(e, dict) and isinstance(e.get("at"), str)),
                          "doors") if isinstance(pair, list) else "doors"
@@ -12049,20 +12095,20 @@ class WorldSrc:
                          f"own; got {json.dumps(pair)}", token)
                 continue
             shared = pair[2] if len(pair) == 3 else {}
-            self.door_props(shared, token)
+            self.door_props(shared, f"door {token!r} (the pair's {{...}}, for both doors)", where(2))
             own, names = [], []
-            for e in pair[:2]:
+            for ei, e in enumerate(pair[:2]):
                 if isinstance(e, dict):
                     at = e.get("at")
                     if not isinstance(at, str):
                         self.err(f'door end {json.dumps(e)}: an end with properties names its door with "at": '
-                                 '{"at": "hut h", "trigger": "use"}', token)
+                                 '{"at": "hut h", "trigger": "use"}', "at" if "at" in e else None, span=where(ei))
                         at = None
                     props = {k: v for k, v in e.items() if k != "at"}
-                    self.door_props(props, at or token)
+                    self.door_props(props, f"door {at or token!r}", where(ei))
                     for k in sorted(set(props) & set(shared)):
                         self.err(f"door {at!r}: {k!r} is set on the pair and on this end; set it in one place (the "
-                                 "pair's {...} is for both doors)", k)
+                                 "pair's {...} is for both doors)", k, span=where(ei))
                     own.append(dict(shared, **props))
                     names.append(at)
                 else:

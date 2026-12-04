@@ -2657,3 +2657,20 @@ def test_compile_door_pair_and_end_properties_add_up(tmp_path):
 def test_compile_door_end_errors(tmp_path, doors, said):
     src = two_rooms(tmp_path, src={"layout": ["a"], "start": {"room": "a", "at": "@"}, "doors": doors})
     assert said in run_err("export", src, "--tiled")
+
+
+def test_door_end_errors_point_at_that_end(tmp_path):
+    src = two_rooms(tmp_path, src={"layout": ["a"], "start": {"room": "a", "at": "@"}, "doors": []})
+    src.write_text('{"layout": ["a"], "start": {"room": "a", "at": "@"},\n "doors": [\n'
+                   '  [{"at": "a D", "trigger": "use"},\n   {"at": "b d", "trigger": "push"}],\n'
+                   '  ["a D", {"requires": "key"}]]}\n')
+    msg = run_err("export", src, "--tiled")
+    assert ":4:18: E_DOOR: door 'b d': trigger is" in msg  # the second end's own "trigger", not the first's
+    assert ':5:11: E_WORLD: door end {"requires": "key"}: an end with properties names its door with "at"' in msg
+
+
+def test_pair_property_error_says_it_is_the_pairs(tmp_path):
+    src = two_rooms(tmp_path, src={"layout": ["a"], "start": {"room": "a", "at": "@"},
+                                   "doors": [["a D", "b d", {"requires": ["key"]}]]})
+    assert "door 'a D' (the pair's {...}, for both doors): property 'requires' is a string" in run_err(
+        "export", src, "--tiled")
