@@ -16,14 +16,13 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Added
 
-- **`autotile` picks each land cell's edge piece from its eight neighbours,** so a shore or cliff of any shape
-  draws with the right corners and no hand-written picker. Name each piece for its land neighbours
-  (`shore/n-e-ne`); a piece the set lacks is an error naming it, and `--dry-run` lists every piece the map needs
-  (PX-37).
+- **New `autotile` command: mark land and water in a `.map`, and it puts the right edge tile in every land
+  cell,** corners included. Name each tile after the sides where it touches land (`shore/n-e-ne`, `shore/none`).
+  A tile you haven't drawn yet is an error naming it, and `--dry-run` lists every tile the map needs (PX-37).
 
-- **A door in `world.src.json` can have properties of its own,** so a door can need a key going in and be free
-  coming out. Write the outside end as `{"at": "shore H", "requires": "key"}` in place of `"shore H"`;
-  `export --tiled` puts them on the shore's door alone (PX-16).
+- **A door in a world (`world.src.json`, which `export --tiled` turns into Tiled maps) can have settings on one side
+  only,** such as a key to enter the house but none to leave. Write the yard's end as `{"at": "yard D", "requires":
+  "key"}` instead of `"yard D"`. Existing worlds export the same (PX-16).
 
 ## 2026-12-03
 
