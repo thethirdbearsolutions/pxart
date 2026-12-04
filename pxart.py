@@ -238,6 +238,22 @@ LOOKING
       scene --tint on a PNG (a rendered scene): lays the color, at its alpha, over every
       pixel; each pixel keeps its alpha, so transparent pixels stay transparent. Without -o,
       IN is rewritten.
+  autotile IN.map --set FILE.px:GROUP --land L -o OUT.map [--edge water] [--dry-run]
+      Picks each land cell's edge piece from its eight neighbours. IN's rows mark land (L)
+      and anything else; OUT is IN with every L replaced by a piece of GROUP. A piece's
+      frame name lists the neighbours that are land, from n e s w ne se sw nw, '-' between,
+      in any order: tiles.px:shore/n-e-ne has land north, east and north-east, water on the
+      other sides and corners; shore/none is an island. A corner counts only when both its
+      sides are land, so 47 pieces (blob-47) cover every shape, the inland one named for all
+      eight; a set naming no corners goes by the sides alone (16 pieces). The inland piece
+      takes the char L in OUT, the others chars IN doesn't use, with a legend line each; a
+      set with no inland piece leaves inland cells L, drawn by L's own legend line. A
+      neighbourhood the set has no piece for is E_SELECT, naming the piece, its cell count
+      and its first cell; --dry-run lists every piece IN needs, had or missing, and writes
+      nothing. --edge water: past the map's edge is water (default land: the land runs on).
+      --land L,G makes two chars one land. Layers ('---') are tiled one at a time. OUT's
+      first line says how it was made: edit IN, run it again. A variant list picks by the
+      map's file name, so OUT's picks differ from IN's.
   world W.world|ROOM.tmj -o world.png [--scale 2] [--dry-run]
   Centering: frames of different sizes are bottom-aligned and centered, the odd pixel
   left (x = (canvas - frame) // 2). render and sheet put a grey checkerboard
@@ -13244,6 +13260,220 @@ def cmd_world(a):
         f"; {' and '.join(said)}, tagged [n] in the picture" if said else ""))
 
 
+AUTOTILE_SIDES = ("n", "e", "s", "w")
+AUTOTILE_CORNERS = {"ne": ("n", "e"), "se": ("s", "e"), "sw": ("s", "w"), "nw": ("n", "w")}
+AUTOTILE_STEP = {"n": (0, -1), "e": (1, 0), "s": (0, 1), "w": (-1, 0), "ne": (1, -1), "se": (1, 1), "sw": (-1, 1),
+                 "nw": (-1, -1)}
+AUTOTILE_ORDER = AUTOTILE_SIDES + tuple(AUTOTILE_CORNERS)
+AUTOTILE_CHARS = string.ascii_uppercase + string.ascii_lowercase + string.digits + "!$%&()*+/:;<=>?@[]^_`{|}~,"
+
+
+def piece_name(land):
+    """A piece's frame name for the set of neighbours that are land: the sides, then the corners, '-' between
+    ('n-e-ne'); 'none' when none is."""
+    return "-".join(d for d in AUTOTILE_ORDER if d in land) or "none"
+
+
+def piece_land(name):
+    """The neighbours a piece's frame name says are land, as a frozenset, or None when the name isn't one: 'none', or
+    directions from n e s w ne se sw nw, each once, '-' between, in any order."""
+    if name == "none":
+        return frozenset()
+    toks = name.split("-")
+    return frozenset(toks) if all(t in AUTOTILE_STEP for t in toks) and len(set(toks)) == len(toks) else None
+
+
+def autotile_pick(cells, x, y, land, corners, edge_land):
+    """The neighbours of cell x,y that are land: a side when that cell is land, a corner when it and both its sides
+    are (a corner beside a water side never shows, so blob-47 sets don't draw it), corners only when the set has
+    any. Past the map's edge counts as land with edge_land, else as water."""
+    def is_land(cx, cy):
+        if cy < 0 or cy >= len(cells) or cx < 0 or cx >= max(map(len, cells)):
+            return edge_land
+        return cx < len(cells[cy]) and cells[cy][cx] in land
+    got = {d for d in AUTOTILE_SIDES if is_land(x + AUTOTILE_STEP[d][0], y + AUTOTILE_STEP[d][1])}
+    if corners:
+        got |= {c for c, (a, b) in AUTOTILE_CORNERS.items()
+                if a in got and b in got and is_land(x + AUTOTILE_STEP[c][0], y + AUTOTILE_STEP[c][1])}
+    return frozenset(got)
+
+
+def autotile_set(arg):
+    """--set FILE.px:GROUP: {land: frame id} of the group's frames named for their land neighbours, whether any
+    names a corner, and notes on frames that can't be picked."""
+    path, group = split_sel(arg)
+    group = (group or "").rstrip("/")
+    if not group or pathlib.Path(path).suffix != ".px":
+        fail("E_BAD_ARG", f"--set {arg}: give FILE.px:GROUP, the group whose frames are the pieces "
+             "(tiles.px:shore holds shore/n-e, shore/none, ...)")
+    with reading(f"--set ({path})"):
+        doc = parse(path)
+    frames = [f for f in doc.frames if f.group == group]
+    if not frames:
+        deeper = [f.id for f in doc.frames if f.id.startswith(group + "/")]
+        groups = sorted({f.group for f in doc.frames if f.group})
+        fail("E_SELECT", f"--set {arg}: {path} has no frames directly in {group}/" + (
+            f" (only deeper ones, like {deeper[0]}: a piece is one frame, GROUP/NAME)" if deeper else
+            guess(group, groups) or (f" (its groups: {', '.join(groups)})" if groups else "")))
+    pieces, notes, odd, unreachable = {}, [], [], []
+    for f in frames:
+        name = f.id.rsplit("/", 1)[1]
+        land = piece_land(name)
+        if land is None:
+            odd.append(f.id)
+            continue
+        if land in pieces:
+            fail("E_DUP_FRAME", f"--set {arg}: {pieces[land]} and {f.id} name the same neighbours "
+                 f"({piece_name(land)}); keep one")
+        pieces[land] = f.id
+        if any(c in land and not set(AUTOTILE_CORNERS[c]) <= land for c in AUTOTILE_CORNERS):
+            unreachable.append(f.id)
+    corners = any(land & set(AUTOTILE_CORNERS) for land in pieces)
+    if odd:
+        notes.append(f"note: --set {arg}: {len(odd)} frame{'s' * (len(odd) != 1)} not named for "
+                     f"{'their' if len(odd) != 1 else 'its'} land neighbours, never picked: {', '.join(odd)} (a piece "
+                     "is named by the neighbours that are land, from n e s w ne se sw nw, '-' between, or 'none')")
+    if unreachable:
+        notes.append(f"note: --set {arg}: never picked, since a corner counts only when both its sides are land: "
+                     f"{', '.join(unreachable)}")
+    if not corners:
+        notes.append(f"note: --set {arg} names no corners, so pieces are picked by the four sides alone "
+                     "(a 16-piece set)")
+    return path, group, pieces, corners, notes
+
+
+def cmd_autotile(a):
+    """pxart autotile IN.map --set FILE.px:GROUP --land L -o OUT.map: every land cell gets the set's piece for which
+    of its neighbours are land."""
+    src = pathlib.Path(a.map)
+    if not a.o and not DRY["run"]:
+        fail("E_BAD_ARG", f"-o OUT.map is required: 'pxart autotile {a.map} --set {a.set} --land {a.land} -o "
+             f"{src.with_name(src.stem + '-tiled.map').as_posix()}'")
+    out = pathlib.Path(a.o) if a.o else src.with_name(src.stem + "-tiled.map")
+    if out.suffix != ".map":
+        fail("E_BAD_ARG", f"-o {a.o}: a .map file")
+    if out.exists() and out.resolve() == src.resolve():
+        fail("E_BAD_ARG", f"-o {a.o} is IN: write the tiled map to a file of its own, and keep {a.map} as the source "
+             "you edit and run again (its land cells become pieces)")
+    land = [c for c in a.land.split(",") if c] if "," in a.land and len(a.land) > 1 else list(a.land)
+    bad = [c for c in land if len(c) != 1 or c.isspace() or c == "."]
+    if not land or bad:
+        fail("E_BAD_ARG", f"--land {a.land!r}: the map chars of the land the pieces belong to, one char each "
+             "('L', or 'L,G' for two); '.' is empty")
+    path, group, pieces, corners, notes = autotile_set(a.set)
+    with reading(f"IN ({a.map})"):
+        legend, layers, _, where = parse_map(src)
+    rows_at = {n: row for rows in layers for n, row in rows}
+    if not any(c in land for row in rows_at.values() for c in row):
+        fail("E_SELECT", f"--land {a.land}: no cell of {a.map} is " + " or ".join(map(repr, land)) + guess(
+            land[0], sorted({c for row in rows_at.values() for c in row} - {"."})))
+    full = frozenset(AUTOTILE_ORDER if corners else AUTOTILE_SIDES)
+    keep = len(land) == 1 and land[0] in legend and full not in pieces  # the land's own legend draws the inside
+    needed, new_rows = {}, {}
+    for rows in layers:
+        cells = [row for _, row in rows]
+        for y, (n, row) in enumerate(rows):
+            for x, ch in enumerate(row):
+                if ch in land:
+                    got = autotile_pick(cells, x, y, land, corners, a.edge == "land")
+                    needed.setdefault(got, []).append((n, x, y))
+    missing = {k: v for k, v in needed.items() if k not in pieces and not (keep and k == full)}
+    order = sorted(needed, key=lambda k: (-len(needed[k]), piece_name(k)))
+    for m in notes:
+        print(m)
+    if DRY["run"]:
+        print(f"{a.map}: {sum(map(len, needed.values()))} land cells need {len(needed)} pieces of {path}:{group}"
+              + (f", {len(missing)} missing" if missing else "") + ":")
+        for k in order:
+            n, x, y = needed[k][0]
+            what = "missing" if k in missing else f"the land's own legend line ({land[0]})" if k not in pieces \
+                else "have"
+            print(f"  {group}/{piece_name(k)}: {len(needed[k])} cell{'s' * (len(needed[k]) != 1)}, first at column {x}"
+                  f", row {y} (line {n}); {what}")
+    elif missing:
+        worst = sorted(missing, key=lambda k: (-len(missing[k]), piece_name(k)))
+        fail("E_SELECT", f"{path} has no piece for {len(missing)} of the {len(needed)} neighbourhoods {a.map}'s "
+             f"land cells have: " + "; ".join(
+                 f"{group}/{piece_name(k)} ({len(missing[k])} cell{'s' * (len(missing[k]) != 1)}, first at column "
+                 f"{missing[k][0][1]}, row {missing[k][0][2]}, line {missing[k][0][0]})" for k in worst)
+             + f". Draw them, or change the map; 'pxart autotile {a.map} --set {a.set} --land {a.land} --dry-run' "
+             "lists every piece the map needs")
+    if DRY["run"] and missing:
+        print(wrote(out.as_posix()))
+        return
+    taken = set(legend) | {c for row in rows_at.values() for c in row} | {".", "#", "-", '"', "'", "\\"}
+    pool = iter(c for c in AUTOTILE_CHARS if c not in taken)
+    char = {}
+    for k in sorted((k for k in needed if k in pieces), key=piece_name):
+        if k == full and len(land) == 1 and not keep:
+            char[k] = land[0]  # the inside keeps the land's char, so the rows still read
+    for k in sorted((k for k in needed if k in pieces), key=piece_name):
+        if k not in char:
+            char[k] = next(pool, None)
+            if char[k] is None:
+                fail("E_BAD_ARG", f"{a.map} uses too many chars to give each of its {len(needed)} pieces one of its own")
+    if keep:
+        char[full] = land[0]
+    for rows in layers:
+        cells = [row for _, row in rows]
+        for y, (n, row) in enumerate(rows):
+            new_rows[n] = "".join(char[autotile_pick(cells, x, y, land, corners, a.edge == "land")] if ch in land
+                                  else ch for x, ch in enumerate(row))
+    here, there = src.resolve().parent, out.resolve().parent
+
+    def moved(written):
+        p = pathlib.PurePosixPath(written)
+        return written if p.is_absolute() or here == there else \
+            pathlib.Path(os.path.relpath(here / written, there)).as_posix()
+
+    set_rel = pathlib.Path(os.path.relpath(pathlib.Path(path).resolve(), there)).as_posix()
+    block = [f"# pieces from {set_rel}:{group}, picked by pxart autotile"]
+    block += [f"{char[k]} {set_rel}:{pieces[k]}" for k in sorted(char, key=lambda k: (char[k] in land, piece_name(k)))
+              if k in pieces]
+    lines = src.read_text().splitlines()
+    first_row = min(rows_at)
+    legend_at = {where[c][0]: c for c in legend}
+    land_at = [n for n, c in legend_at.items() if c in land and not (keep and c == land[0])]
+    put_at = min(land_at) if land_at else max((n for n in legend_at if n < first_row), default=None)
+    text = []
+    cmd = (f"pxart autotile {pathlib.Path(os.path.relpath(src.resolve(), there)).as_posix()} --set {set_rel}:{group} --land {a.land}"
+           f"{' --edge water' if a.edge == 'water' else ''} -o {out.name}")
+    text.append(f"# autotiled by: {cmd} (paths from this file's folder)")
+    if put_at is None:
+        text += block + [""]
+    for n, line in enumerate(lines, 1):
+        if n == 1 and line.startswith("# autotiled by: "):
+            continue
+        if n in new_rows:
+            text.append(new_rows[n])
+        elif n in legend_at:
+            c = legend_at[n]
+            if c not in land or (keep and c == land[0]):
+                w = where[c][1]
+                if here == there:
+                    text.append(line)
+                elif isinstance(w, list):
+                    text.append(f"{c} " + " ".join(shlex.quote(moved(t)) for t in w))
+                else:
+                    t = moved(w)
+                    text.append(f"{c} " + (f'"{t}"' if c == "#" and " " in t else t))
+            if n == put_at:
+                text += block
+        else:
+            text.append(line)
+            if n == put_at:
+                text += block
+    used = sum(map(len, needed.values()))
+    if not DRY["run"]:
+        outpath(out).write_text("\n".join(text) + "\n")
+    if DRY["run"]:
+        print(wrote(out.as_posix()))
+        return
+    print(wrote(out.as_posix()) + f": {used} land cell{'s' * (used != 1)} from {len(needed)} piece"
+          f"{'s' * (len(needed) != 1)} of {path}:{group} ({len(pieces)} in the set)"
+          + (f"; the inside keeps {land[0]}'s own legend line" if keep and full in needed else ""))
+
+
 def cmd_from_png(a):
     """PNG(s) -> .px. Colors already in OUT's palette keep their keys; new colors get free keys. --grid slices one
     sheet into frames (sheet_cells). With no -o the .px text is stdout ('from-png a.png > a.px'), so every note goes
@@ -13752,6 +13982,7 @@ SEE = {  # what a command's section relies on: other commands' sections (by name
     "onion": ["FORMAT: pivots and timing", "LOOKING: centering"],
     "scene": ["FORMAT: variants", "FORMAT: paths", "LOOKING: centering"], "tint": ["scene"],
     "world": ["LOOKING: centering"],
+    "autotile": ["scene"],
     "check": ["FORMAT: still groups", "FORMAT: paths"], "stats": ["FORMAT: variants", "FORMAT: selecting frames"],
     "diff": ["FORMAT: variants", "FORMAT: selecting frames"], "review-pack": [],
     "frames": ["FORMAT: frames and animation", "FORMAT: pivots and timing", "FORMAT: still groups",
@@ -13780,6 +14011,8 @@ SUMMARY = {  # 'pxart CMD -h': what CMD is for, in a line or three, above its op
     "scene": "Place .px/.png items at x,y (or a text tilemap with --map) on one canvas and render it,\n"
              "optionally in a variant (--variant night) or tinted (--tint).",
     "tint": "Lay a translucent color over a PNG, as scene --tint does (a night in one step).",
+    "autotile": "Pick each land cell's edge piece of a tile set from its eight neighbours, so a shore or a\n"
+                "cliff of any shape draws with the right corners; errors on a piece the set lacks.",
     "world": "Draw a compiled world (.world, or a lone .tmj): its rooms where they sit, interiors aside,\n"
              "edges, doors and where they lead, the start, markers, and every world-rule issue tagged.",
     "check": "Check .px and .map files: format errors with a code and location, size, colors, budget and\n"
@@ -14142,6 +14375,14 @@ def parser(describe=True):
                    help="the part of a bigger scene --size keeps (default top-left): " + ", ".join(list(ANCHORS)[1:]) + "; or X,Y, the point to centre on")
     p = sub.add_parser("world"); p.add_argument("world"); p.add_argument("-o")
     p.add_argument("--scale", type=int, default=2); p.add_argument("--dry-run", action="store_true", help=DRY_HELP)
+    p = sub.add_parser("autotile"); p.add_argument("map", metavar="IN.map"); p.add_argument("-o", metavar="OUT.map")
+    p.add_argument("--set", required=True, metavar="FILE.px:GROUP",
+                   help="the pieces: GROUP's frames, each named by its land neighbours (n-e-ne, none)")
+    p.add_argument("--land", required=True, metavar="L",
+                   help="the map char(s) of the land the pieces belong to ('L', or 'L,G')")
+    p.add_argument("--edge", choices=["land", "water"], default="land",
+                   help="what lies past the map's edge (default land: the land runs on)")
+    p.add_argument("--dry-run", action="store_true", help="list the pieces the map needs, have or not; write nothing")
     p = sub.add_parser("tint"); p.add_argument("file"); p.add_argument("color"); p.add_argument("-o")
     p = sub.add_parser("check"); p.add_argument("files", nargs="+"); p.add_argument("--palette")
     p.add_argument("--size"); p.add_argument("--max-colors", type=int); p.add_argument("--strict", action="store_true")
