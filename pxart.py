@@ -302,7 +302,8 @@ CHECKING
       share a size. anim prints a group's vertical
       travel and headroom when its bottom edge (alpha 128+) moves.
       Non-ASCII chars that look like ASCII (Cyrillic/Greek 'а е о р с х у', fullwidth 'ｋ') get
-      a note: line, row, column and the letter they pass for.
+      a note: line, row, column and the letter they pass for. So do a sprite's own keys that
+      draw one color in the base and every variant ('k o #1b1420'): maybe a slip.
   stats FILE|DIR... [--colors] [--at x,y] [--exclude GLOB] [--variant V]
       Size, bbox ('x 1..22, y 0..20': ends included), colors (a directory, palette files and
       --exclude as for sheet).
@@ -475,7 +476,8 @@ EDITING (writes .px; -o defaults to editing the input in place)
       colors): when no pixel keeps a and a is FILE's own key, a's palette lines become b's
       (a rename), else b is added and a stays: it frees a key without a visible change;
       onto a key b already in a's color (a near-duplicate), the error says to write a=b, a repaint that
-      looks the same. c=#hex changes key c's color everywhere. '.' works as a source key.
+      looks the same. c=#hex changes key c's base color (a variant's own line for c stays;
+      --variant V sets that). '.' works as a source key.
       Order: the key moves of one call apply together, each pixel by the key it had before
       the call, so no move feeds another: 'a<>b' c=a turns a's pixels to b and b's and c's
       to a, and a=b b=a is a swap too. The renames apply together as well: a key another
@@ -5261,6 +5263,12 @@ def cmd_check(a):
                         f" ({''.join(k for k in same if k not in idle)}: with a variant line of {path}'s own"
                         + (f"; 'pxart palette {path} --remove {','.join(idle)}' drops the others' lines and renders "
                            "the same" if idle else "") + ")"))
+                twins = shared_colors(doc)
+                if twins:
+                    notes.append("local keys share a color in the base and every variant: " + "; ".join(
+                        f"{' '.join(ks)} {fmt_color(doc.palette[ks[0]])}" for ks in twins)
+                        + " (one may be a slip; stand-in keys a game tells apart by letter can share one)"
+                        + twin_fixes(path, twins[0]))
                 for k, c in doc.slots().items():
                     twice = [fmt_color(x) for x in dict.fromkeys(c) if c.count(x) > 1]
                     if twice:
@@ -10671,6 +10679,28 @@ def import_palette(doc, pal):
     if new:
         said.append(f"{out.name} now has {pal}'s @variant {', '.join(new)}")
     return "; ".join(said + [write_doc(doc)])
+
+
+def twin_fixes(path, ks):
+    """The commands for the first group of shared_colors: the recolor that gives one key a color of its own (a key
+    recolor can name: not '=', and '-' after --), and the palette --remove --to that merges one into another."""
+    k = next((k for k in ks[1:] + ks[:1] if k != "="), None)
+    tell = (f"to give {k} its own color: " + shlex.join(["pxart", "recolor", path] + (["--"] if k == "-" else [])
+                                                       + [k + "=#rrggbb"]) + " (and --variant V for a variant's line); ") \
+        if k else ""
+    merge = shlex.join(["pxart", "palette", path, "--remove", ks[1], "--to", ks[0]])
+    return f". For {' '.join(ks)}: {tell}to merge {ks[1]} into {ks[0]}: {merge}"
+
+
+def shared_colors(doc):
+    """check: groups of this file's own keys (not '.') that draw the same color in the base and in every variant
+    (lists of keys, in palette order). A variant that gives one its own color tells them apart, so they're no group."""
+    names = variant_names(doc)
+    pals = [doc.resolved()] + [doc.resolved(n) for n in names]
+    groups = {}
+    for k in doc.palette:  # every fully transparent color draws nothing: one color
+        groups.setdefault(tuple(CLEAR if not choices(p[k])[0][3] else p[k] for p in pals), []).append(k)
+    return [ks for ks in groups.values() if len(ks) > 1]
 
 
 def redundant(doc, k):

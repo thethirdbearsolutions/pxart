@@ -262,7 +262,8 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
 - **Checking:** `check` (format errors, size, off-palette colors, color budget, unused
   keys; an empty `.px` is a warning, which `--strict` fails; a `@variant base` fails as `E_BAD_ID`, since `base` is
   the base palette's name (`%base`, `--variant base`) and its colors never draw; `.map` tilemaps too; `check crossover/` checks every `.px` and `.map` under it;
-  notes Cyrillic/Greek/fullwidth letters posing as ASCII, `@anim`/`@still` lines with
+  notes Cyrillic/Greek/fullwidth letters posing as ASCII, a sprite's own keys that draw one color in the base and
+  every variant (`k o #1b1420`, maybe a slip; stand-in keys can share one on purpose), `@anim`/`@still` lines with
   no frames, and neighbour frames of an animation that draw the same in every variant
   (`idle/1 and idle/2 are identical`, the wrap from last to first too when it loops: a
   repeated frame; a hold is one frame with a longer `ms=`, and the note gives the commands,

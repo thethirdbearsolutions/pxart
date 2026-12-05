@@ -23836,8 +23836,10 @@ def test_help_all_does_not_grow(capsys):
     # shade's usage and extract --inline-palette carrying a ramp whole.
     # 76728 with what --aseprite writes for a frame in no animation (PX-45), in three lines.
     # 76934 with paste's one note for a source with none of the variants that differ (PX-47), in two lines.
+    # 77105 with check's note on a file's own keys that share a color (PX-60), in two lines, and recolor c=#hex's
+    # reach (base only), in a clause.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 76934
+    assert len(capsys.readouterr().out.encode()) <= 77105
 
 
 def test_help_says_each_shared_rule_once():
