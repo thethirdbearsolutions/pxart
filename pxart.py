@@ -475,7 +475,8 @@ EDITING (writes .px; -o defaults to editing the input in place)
       colors): when no pixel keeps a and a is FILE's own key, a's palette lines become b's
       (a rename), else b is added and a stays: it frees a key without a visible change;
       onto a key b already in a's color (a near-duplicate), the error says to write a=b, a repaint that
-      looks the same. c=#hex changes key c's color everywhere. '.' works as a source key.
+      looks the same. c=#hex changes key c's base color (a variant's own line for c stays;
+      --variant V sets that). '.' works as a source key.
       Order: the key moves of one call apply together, each pixel by the key it had before
       the call, so no move feeds another: 'a<>b' c=a turns a's pixels to b and b's and c's
       to a, and a=b b=a is a swap too. The renames apply together as well: a key another
@@ -5242,7 +5243,10 @@ def cmd_check(a):
                 if twins:
                     notes.append("local keys share a color in the base and every variant: " + "; ".join(
                         f"{' '.join(ks)} {fmt_color(doc.palette[ks[0]])}" for ks in twins)
-                        + " (one may be a slip; stand-in keys a game tells apart by letter can share one)")
+                        + " (one may be a slip; stand-in keys a game tells apart by letter can share one). To tell "
+                        + f"them apart: {shlex.join(['pxart', 'recolor', path, twins[0][1] + '=#rrggbb'])} (and "
+                        + "--variant V for a variant's line); to merge them: "
+                        + shlex.join(["pxart", "palette", path, "--remove", twins[0][1], "--to", twins[0][0]]))
                 for k, c in doc.slots().items():
                     twice = [fmt_color(x) for x in dict.fromkeys(c) if c.count(x) > 1]
                     if twice:

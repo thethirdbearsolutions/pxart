@@ -21,6 +21,8 @@ def test_two_keys_one_color_get_a_note(tmp_path, capsys):
     code, out = check(tmp_path, capsys, "pxart 1\nk #1b1420\no #1b1420\n\nko\n")
     assert code == 0
     assert "local keys share a color in the base and every variant: k o #1b1420 (one may be a slip" in out
+    h = str(tmp_path / "h.px")
+    assert f"To tell them apart: pxart recolor {h} 'o=#rrggbb'" in out and f"to merge them: pxart palette {h} --remove o --to k" in out
 
 
 def test_a_variant_that_tells_them_apart_means_no_note(tmp_path, capsys):

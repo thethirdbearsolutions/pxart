@@ -23829,9 +23829,10 @@ def test_help_all_does_not_grow(capsys):
     # 76448 with @ramp lines (PX-32), a format line: what one is and where @NAME goes, in four, and @NAME in
     # shade's usage and extract --inline-palette carrying a ramp whole.
     # 76728 with what --aseprite writes for a frame in no animation (PX-45), in three lines.
-    # 76839 with check's note on a file's own keys that share a color (PX-60), in two lines.
+    # 76897 with check's note on a file's own keys that share a color (PX-60), in two lines, and recolor c=#hex's
+    # reach (base only), in a clause.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 76839
+    assert len(capsys.readouterr().out.encode()) <= 76897
 
 
 def test_help_says_each_shared_rule_once():
