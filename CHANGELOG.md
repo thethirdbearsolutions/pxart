@@ -14,6 +14,12 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ## 2026-12-05
 
+### Added
+
+- **A palette can name its ramps, so a command takes a whole ramp by name.** Write `@ramp bark k b B` (dark to
+  light) among the key lines; then `--keep-lit @lumen`, `--lamplit @spill@0.42` and `shade --ramp @bark` use those
+  keys, and `palette FILE` lists them. Files without ramps read the same (PX-32).
+
 ### Fixed
 
 - **`export --aseprite` now marks each frame that isn't part of an animation (a tile, an icon) with `"data":

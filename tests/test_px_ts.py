@@ -107,3 +107,26 @@ def test_px_ts_runtime_helpers():
     if proc.returncode != 0 and "Unknown file extension" in proc.stderr:
         skip("this node can't run TypeScript directly (needs 22.18 or newer)")
     assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-2000:]
+
+
+def test_px_ts_reads_ramps_as_pxart_does():
+    """doc.ramps (PX-32): each file's @ramp lines, its imports' first and its own winning a name, as Doc.all_ramps."""
+    if not NODE:
+        skip("node isn't installed")
+    files = example_files()
+    with tempfile.TemporaryDirectory() as tmp:
+        proc = subprocess.run(
+            [NODE, str(ROOT / "js" / "px-dump.ts"), tmp, *map(str, files)], capture_output=True, text=True
+        )
+        if proc.returncode != 0 and "Unknown file extension" in proc.stderr:
+            skip("this node can't run TypeScript directly (needs 22.18 or newer)")
+        assert proc.returncode == 0, proc.stderr
+        theirs = json.loads((pathlib.Path(tmp) / "ramps.json").read_text())
+    seen = 0
+    for path in files:
+        doc = pxart.parse(path, palette_only=not pxart._has_grid(path))
+        want = doc.all_ramps()
+        assert theirs[str(path)] == want, path
+        seen += bool(want)
+    assert seen >= 2  # the fixtures' ramps-pal.px and ramps.px at least
+
