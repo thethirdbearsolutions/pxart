@@ -20,6 +20,12 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   light) among the key lines; then `--keep-lit @lumen`, `--lamplit @spill@0.42` and `shade --ramp @bark` use those
   keys, and `palette FILE` lists them. Files without ramps read the same (PX-32).
 
+### Changed
+
+- **`paste` and `frames --copy-to` print one note instead of a WARNING per key when the source file has no
+  variants at all** (pasting stand-in tiles with no night into a file that has one). The note names the `--rekey`
+  that would give those keys new letters. A source with variants of its own still gets its WARNINGs (PX-47).
+
 ### Fixed
 
 - **`export --aseprite` now marks each frame that isn't part of an animation (a tile, an icon) with `"data":

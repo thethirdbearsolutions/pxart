@@ -17174,8 +17174,13 @@ AWN_I = ("r #c4473a\nk #000000\nI #c4473a\n@variant dusk\nr #a33a4c\nI #903040\n
          "@frame awning\nrk\nI.\n")  # DST: I is the scarf's base red, dimmed otherwise at dusk; k dims too
 
 
+# keeper.px with a dusk of its own that leaves r and k at base: its own dusk differs from the market's, so the
+# per-key WARNINGs stay (PX-47 folds them into one note only for a source with no dusk at all)
+SCARF_WALK_DUSK = SCARF_WALK.replace("@anim walk", "@variant dusk\nq #fff4b0\n@anim walk")
+
+
 def rk_pair(tmp_path, dst=AWN_I):
-    return write(tmp_path, "keeper.px", SCARF_WALK), write(tmp_path, "party.px", dst)
+    return write(tmp_path, "keeper.px", SCARF_WALK_DUSK), write(tmp_path, "party.px", dst)
 
 
 def test_rekey_spec_values():
@@ -17327,6 +17332,7 @@ def test_vclash_warning_not_printed_when_the_command_fails(tmp_path, capsys):
 
 def test_report_rekey_note_and_uncovered_note_on_lines_of_their_own(tmp_path, capsys):
     s, d = rk_pair(tmp_path)
+    s.write_text(SCARF_WALK)  # no dusk at all: the uncovered note is about that
     run("frames", f"{s}:walk", "--copy-to", d, "--rekey")
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith(f"note: --rekey gives {s}'s keys free ones in {d}:")
@@ -17541,7 +17547,7 @@ def test_rekey_explicit_crop_existing(tmp_path, capsys):
 def test_rekey_explicit_source_file_unchanged(tmp_path, capsys):
     s, d = rk_pair(tmp_path)
     run("frames", f"{s}:walk", "--copy-to", d, "--rekey", "r=I,k")
-    assert s.read_text() == SCARF_WALK
+    assert s.read_text() == SCARF_WALK_DUSK
 
 
 # --- the note that offers DST's same-base key anyway
@@ -23829,8 +23835,9 @@ def test_help_all_does_not_grow(capsys):
     # 76448 with @ramp lines (PX-32), a format line: what one is and where @NAME goes, in four, and @NAME in
     # shade's usage and extract --inline-palette carrying a ramp whole.
     # 76728 with what --aseprite writes for a frame in no animation (PX-45), in three lines.
+    # 76934 with paste's one note for a source with none of the variants that differ (PX-47), in two lines.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 76728
+    assert len(capsys.readouterr().out.encode()) <= 76934
 
 
 def test_help_says_each_shared_rule_once():
