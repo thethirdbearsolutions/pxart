@@ -487,8 +487,9 @@ EDITING (writes .px; -o defaults to editing the input in place)
       mirrored frame's coordinates). --under fills only DST's empty pixels: SRC goes behind.
       SRC's keys join DST as a compose layer's join an existing OUT: E_KEY_CONFLICT, the
       variant WARNINGs, --rekey [KEYS] and --variant-map work alike; a note says what that
-      --rekey changes (other letters in DST), which a key-for-key copy leaves off. --align:
-      one paste follows a bob across frames.
+      --rekey changes (other letters in DST), which a key-for-key copy leaves off. When SRC's
+      file has none of the variants that differ, its keys get one note between them instead
+      of a WARNING each (as for frames --copy-to). --align: one paste follows a bob across frames.
   compose -o OUT[:frame] [--size WxH] [--under] [--rekey [KEYS]] [--used-keys-only]
           [--variant-map NAME=V1,V2] [--replace] [--dry-run] LAYER@x,y ...
   compose --map MAP [--tile N] -o OUT[:frame] [the options above] [LAYER@x,y ...]
@@ -3294,14 +3295,37 @@ def check_vmap(vmap, dst, dst_name, srcs, fresh=False):
                  + guess(name, variant_names(dst)))
 
 
-def said_vclash(label, d, ks, dst, opath, vmap, rekey_said, asked=None):
+def said_vclash(label, d, ks, dst, opath, vmap, rekey_said, asked=None, fold=False, given=None):
     """One WARNING per key of d's file (label: which input) that dst has in its base color but other variant colors
     (vclashes): dst's variants would color those pixels dst's way, not d's file's (a scarf taking an awning's dusk).
     Each names its colors both ways, and --rekey KEY, which gives it a key of its own; asked {key: the key --rekey
-    KEY=DSTKEY moved it from}: that key is where --rekey was told to put it, and the WARNING says so."""
+    KEY=DSTKEY moved it from}: that key is where --rekey was told to put it, and the WARNING says so. fold (paste,
+    frames --copy-to): the keys whose every differing variant is one d's file doesn't have at all (no night colors of
+    its own to lose: a key-for-key copy of stand-in keys) get one note between them instead, naming the --rekey that
+    would give them new letters (given: the --rekey typed, which they'd be added to); a key d's own variant colors
+    otherwise keeps its WARNING."""
     names = variant_names(dst)
     looks = {n: dst.resolved(n) for n in names}
     lines = []
+    if fold:
+        has = layer_variants(d, vmap or {})
+        quiet, lack = [], []
+        for k in ks:
+            differ = [n for n, c in zip(names, colors_in(d, k, names, vmap)) if c != looks[n][k]]
+            if not (asked and k in asked) and differ and not any(n in has for n in differ):
+                quiet.append(k)
+                lack += [n for n in differ if n not in lack]
+        if quiet:
+            lack = [n for n in names if n in lack]
+            them = "it" if len(quiet) == 1 else "them"
+            listable = len(quiet) <= 6 and all(k.isalnum() for k in quiet)  # as rekey_tradeoff's list
+            how = (f"adding {','.join(quiet) if listable else 'those keys'} to --rekey" if given is not None else
+                   f"{rekey_said}" + (f" {','.join(quiet)}" if listable else ""))
+            lines.append(f"note: {d.path.name} has no @variant {' or '.join(lack)}, so {label}'s "
+                         f"{' '.join(map(repr, quiet))} take{'s' * (len(quiet) == 1)} {opath}'s {' and '.join(lack)} "
+                         f"colors, as {opath}'s own {'does' if len(quiet) == 1 else 'do'} (a key-for-key copy); {how} "
+                         f"gives {them} new letters instead")
+            ks = [k for k in ks if k not in quiet]
     for k in ks:
         base, mine = d.resolved()[k], colors_in(d, k, names, vmap)
         each = ", ".join(f"{n} {fmt_color(looks[n][k])} ({d.path.name}: {fmt_color(c)})"
@@ -6000,7 +6024,7 @@ def frames_copy(a, doc, sel, picked):
         clash.ctx = label
         raise PxError(clash)
     warn = said_vclash(label, doc, vclashes(dst, doc, keys, vmap, clear=True), dst, dpath, vmap,
-                       "frames --copy-to --rekey", asked)
+                       "frames --copy-to --rekey", asked, fold=True, given=a.rekey)
     uncovered = said_uncovered(label, doc, dst, dpath, vmap, import_keys(dst, doc, keys, vmap, clear=True))
     for n, src in layer_variants(doc, vmap).items():  # a variant of DST the copies take from FILE's import alone
         if n in variant_names(dst):
@@ -7050,7 +7074,7 @@ def cmd_paste(a):
     _, asked = rekey_one(a.rekey, ddoc, src.doc, landed(), vmap, False, out, label, [src.frame],
                          drawn=set("".join(src.frame.grid)))
     warn = said_vclash(label, src.doc, vclashes(ddoc, src.doc, landed(), vmap), ddoc, out, vmap,
-                       "paste --rekey", asked)
+                       "paste --rekey", asked, fold=True, given=a.rekey)
     added, only = [], landed()  # after --rekey: the keys as they are now
     for f in dframes:
         dx, dy = offsets.get(id(f), (0, 0))
