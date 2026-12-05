@@ -22,9 +22,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Changed
 
-- **`paste` and `frames --copy-to` print one note instead of a WARNING per key when the source file has no such
-  variant at all** (pasting stand-in tiles with no night into a file that has one). The note names the `--rekey`
-  that would give those keys new letters. A source whose own night differs still gets its WARNINGs (PX-47).
+- **`paste` and `frames --copy-to` print one note instead of a WARNING per key when the source file has no
+  variants at all** (pasting stand-in tiles with no night into a file that has one). The note names the `--rekey`
+  that would give those keys new letters. A source with variants of its own still gets its WARNINGs (PX-47).
 
 ### Fixed
 

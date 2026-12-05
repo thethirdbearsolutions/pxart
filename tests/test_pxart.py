@@ -14623,22 +14623,20 @@ def test_copy_to_without_rekey_notes_the_shared_key(tmp_path, capsys):
     s, d = scarf_market(tmp_path)
     assert run("frames", f"{s}:walk", "--copy-to", d) == 0
     got = capsys.readouterr().out
-    # keeper.px has no dusk at all, so one note, not a WARNING (PX-47)
-    assert (f"note: keeper.px has no @variant dusk, so the key FILE ({s}:walk) draws, 'r', takes {d}'s dusk "
-            f"colors, as {d}'s own does (a key-for-key copy); frames --copy-to --rekey r gives it new letters instead, "
-            f"which {d}'s dusk leaves at its base color") in got.splitlines()
-    assert "WARNING" not in got
+    assert (f"WARNING: FILE ({s}:walk) draws 'r' #c4473a in {d}'s variant colors, not keeper.px's: dusk #a33a4c "
+            "(keeper.px: #c4473a); frames --copy-to --rekey r gives it a key of its own") in got.splitlines()
     assert pxart.parse(d).get("walk/0").grid == ["rk", "q."]
 
 
 def test_copy_to_note_names_every_key_that_differs(tmp_path, capsys):
-    # The market dims its outline k at dusk too: the one note names both, and its --rekey moves both.
+    # The market dims its outline k at dusk too: one WARNING per key, and --rekey moves both.
     s, d = scarf_market(tmp_path, MARKET.replace("@variant dusk\n", "@variant dusk\nk #000011\n"))
     run("frames", f"{s}:walk", "--copy-to", d)
-    got = [l for l in capsys.readouterr().out.splitlines() if l.startswith("note: keeper.px has no @variant dusk, so")]
-    assert got == [f"note: keeper.px has no @variant dusk, so the keys FILE ({s}:walk) draws, 'k' 'r', take {d}'s "
-                   f"dusk colors, as {d}'s own do (a key-for-key copy); frames --copy-to --rekey k,r gives them new "
-                   f"letters instead, which {d}'s dusk leaves at their base colors"]
+    got = [l for l in capsys.readouterr().out.splitlines() if l.startswith("WARNING:")]
+    assert got == [f"WARNING: FILE ({s}:walk) draws 'k' #000000 in {d}'s variant colors, not keeper.px's: dusk #000011 "
+                   "(keeper.px: #000000); frames --copy-to --rekey k gives it a key of its own",
+                   f"WARNING: FILE ({s}:walk) draws 'r' #c4473a in {d}'s variant colors, not keeper.px's: dusk #a33a4c "
+                   "(keeper.px: #c4473a); frames --copy-to --rekey r gives it a key of its own"]
 
 
 def test_copy_to_rekey_moves_every_key_that_differs(tmp_path, capsys):
@@ -14772,10 +14770,8 @@ def test_paste_rekey_splits_a_key_whose_variants_differ(tmp_path, capsys):
 def test_paste_without_rekey_notes_the_shared_key(tmp_path, capsys):
     s, d = scarf_market(tmp_path)
     assert run("paste", f"{s}:walk/0", "--into", f"{d}:awning", "--at", "0,0") == 0
-    assert (f"note: keeper.px has no @variant dusk, so the key SRC ({s}:walk/0) draws, 'r', takes {d}'s dusk "
-            f"colors, as {d}'s own does (a key-for-key copy); paste --rekey r gives it new letters instead, which {d}'s "
-            "dusk leaves at its base color"
-            in capsys.readouterr().out.splitlines())
+    assert (f"WARNING: SRC ({s}:walk/0) draws 'r' #c4473a in {d}'s variant colors, not keeper.px's: dusk #a33a4c "
+            "(keeper.px: #c4473a); paste --rekey r gives it a key of its own" in capsys.readouterr().out.splitlines())
 
 
 def test_paste_new_keys_come_with_their_variant_colors(tmp_path, capsys):
@@ -15094,10 +15090,10 @@ def test_report_copy_to_one_line_per_reason_for_vclash_and_base_note(tmp_path, c
     assert run("frames", s, "--copy-to", d) == 0
     lines = capsys.readouterr().out.splitlines()
     warns, notes = [l for l in lines if l.startswith("WARNING:")], [l for l in lines if l.startswith("note:")]
-    # keeper.px has a night but no dusk: the shared r is one note (PX-47); the key it adds, q, another (its own reason)
-    assert not warns and len(notes) == 2
-    assert notes[0].startswith(f"note: keeper.px has no @variant dusk, so the key FILE ({s}) draws, 'r', takes")
-    assert notes[1].startswith("note: keeper.px has no @variant dusk (it has night), so the keys")
+    assert len(warns) == 1 and "draws 'r' #c4473a" in warns[0] and "no @variant" not in warns[0]
+    assert len(notes) == 2 and notes[0].startswith("note: frames --copy-to --rekey r would give those pixels new "
+                                                   "letters")  # what the WARNING's --rekey changes (PX-35)
+    assert notes[1].startswith("note: keeper.px has no @variant dusk")
 
 
 def test_help_documents_the_compose_report(capsys):
@@ -23839,9 +23835,9 @@ def test_help_all_does_not_grow(capsys):
     # 76448 with @ramp lines (PX-32), a format line: what one is and where @NAME goes, in four, and @NAME in
     # shade's usage and extract --inline-palette carrying a ramp whole.
     # 76728 with what --aseprite writes for a frame in no animation (PX-45), in three lines.
-    # 76876 with paste's one note for a source with none of the variants that differ (PX-47), in two lines.
+    # 76934 with paste's one note for a source with none of the variants that differ (PX-47), in two lines.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 76876
+    assert len(capsys.readouterr().out.encode()) <= 76934
 
 
 def test_help_says_each_shared_rule_once():

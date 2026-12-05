@@ -41,7 +41,7 @@ def test_paste_from_a_source_with_no_night_says_it_once(tmp_path, monkeypatch, c
     assert run("paste", "quarter.px", "--into", "tiles.px:b", "--at", "0,0") == 0
     lines = capsys.readouterr().out.splitlines()
     assert not [l for l in lines if l.startswith("WARNING")] and "would give those pixels new letters" not in str(lines)
-    assert ("note: quarter.px has no @variant night, so the keys SRC (quarter.px) draws, 'D' 'E' 'F' 'L', take "
+    assert ("note: quarter.px has no variants, so the keys SRC (quarter.px) draws, 'D' 'E' 'F' 'L', take "
             "tiles.px's night colors, as tiles.px's own do (a key-for-key copy); paste --rekey D,E,F,L gives them new "
             "letters instead, which tiles.px's night leaves at their base colors" in lines)
     assert pxart.parse(tmp_path / "tiles.px").frames[1].grid == ["LE..", "FD..", "....", "...."]  # keys kept
@@ -285,3 +285,34 @@ def test_paste_region_error_names_the_source(tmp_path, monkeypatch):
     setup(tmp_path, monkeypatch)
     from test_pxart import run_err
     assert "SRC (quarter.px)" in run_err("paste", "quarter.px", "--region", "1,2", "--into", "tiles.px:b", "--at", "0,0")
+
+
+# ---------------------------------------------------------------- the PR #60 review's findings
+
+
+def test_review_1_a_source_whose_night_has_another_name_keeps_its_warnings(tmp_path, monkeypatch, capsys):
+    """A @variant dark of its own colors L and E: without --variant-map those colors would be lost, so WARNINGs."""
+    setup(tmp_path, monkeypatch)
+    (tmp_path / "dark.px").write_text(PAL + "@variant dark\nL #000000\nE #000000\n\n@still *\n\n@frame c\nLE\nFD\n")
+    assert run("frames", "dark.px", "--copy-to", "tiles.px") == 0
+    out = capsys.readouterr().out
+    assert "has no variants" not in out and len([l for l in out.splitlines() if l.startswith("WARNING")]) == 4
+
+
+def test_review_3_one_key_reads_singular(tmp_path, monkeypatch, capsys):
+    setup(tmp_path, monkeypatch)
+    (tmp_path / "one.px").write_text(PAL + "\nL\n")
+    assert run("paste", "one.px", "--into", "tiles.px:b", "--at", "0,0") == 0
+    out = capsys.readouterr().out
+    assert "the key SRC (one.px) draws, 'L', takes" in out and "gives it a new letter instead" in out
+    assert "leaves at its base color" in out
+
+
+def test_review_4_each_note_names_the_variants_its_keys_differ_in(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "d.px").write_text("a #101010\nb #202020\n@variant dusk\na #000001\n@variant night\nb #000002\n"
+                                   "\n@frame f\n..\n")
+    (tmp_path / "s.px").write_text("a #101010\nb #202020\n\nab\n")
+    assert run("paste", "s.px", "--into", "d.px:f", "--at", "0,0") == 0
+    notes = [l for l in capsys.readouterr().out.splitlines() if "has no variants" in l]
+    assert len(notes) == 2 and "'a', takes d.px's dusk colors" in notes[0] and "'b', takes d.px's night colors" in notes[1]
