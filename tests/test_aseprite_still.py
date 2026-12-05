@@ -49,3 +49,20 @@ def test_still_star_marks_every_frame(tmp_path):
 def test_no_still_frames_no_data_field(tmp_path):
     got, _ = frames(tmp_path, "pxart 1\nk #000000\n\n@frame w/0\nk\n@frame w/1\nk\n")
     assert not any("data" in f for f in got.values())
+
+
+def test_a_selection_several_files_prefix_and_a_variant_mark_the_right_frames(tmp_path):
+    """PR #59 review 2: the marks follow the frames exported, however they're picked, as the tags do."""
+    (tmp_path / "a.px").write_text(SRC.replace("k #000000\n", "k #000000\n@variant night\nk #000010\n"))
+    (tmp_path / "b.px").write_text("pxart 1\nk #000000\n@variant night\nk #000010\n@still ui\n\n@frame ui/coin\nk\n@frame run/0\nk\n@frame run/1\nk\n")
+    out = tmp_path / "x.json"
+    assert pxart.main(["export", f"{tmp_path / 'a.px'}:ui,walk", f"{tmp_path / 'b.px'}%night", "--prefix-file",
+                       "--aseprite", str(out)]) in (0, None)
+    data = json.loads(out.read_text())
+    got = {f["filename"]: f.get("data") for f in data["frames"]}
+    assert got == {"a/walk/0": None, "a/walk/1": None, "a/ui/heart": "still", "a/ui/star": "still",
+                   "b/ui/coin": "still", "b/run/0": None, "b/run/1": None}
+    names = [f["filename"] for f in data["frames"]]
+    for t in data["meta"]["frameTags"]:  # every tagged frame is unmarked, every marked frame untagged
+        assert all(got[n] is None for n in names[t["from"]:t["to"] + 1])
+    assert sorted(t["name"] for t in data["meta"]["frameTags"]) == ["a/walk", "b/run"]
