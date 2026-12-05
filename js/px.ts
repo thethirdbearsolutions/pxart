@@ -1,6 +1,6 @@
 // px.ts: a TypeScript reader for the .px format, part of pxart (MIT, like pxart.py). It draws
 // .px in a browser or under node: palette lines (slots too: drawn in their base color, and kept, for a
-// game to pick from with paletteFor's picks), @variant
+// game to pick from with paletteFor's picks), @ramp lines (doc.ramps), @variant
 // blocks, @frame grids and comments, @palette imports (through resolvePx), selectors, and .map
 // files (renderMap), with an SVG and a canvas drawer for a frame.
 //
@@ -32,6 +32,9 @@ export interface PxDoc {
   anims: Map<string, { ms?: number }>;
   /** groups marked `@still` (`*`: every frame): not animations */
   stills: Set<string>;
+  /** `@ramp NAME k1 k2 ...`: each ramp's keys, dark to light; through resolvePx, the imports' ramps too (a
+   * file's own name wins) */
+  ramps: Map<string, string[]>;
   unknown: Set<string>;
 }
 
@@ -62,7 +65,8 @@ export function parseColor(text: string): Rgba | null {
  * Read a .px file as pxart.py reads it (checked against pxart's own renders of every example by
  * tests/test_px_ts.py): lines are trimmed; `#` lines are comments; `pxart N` is skipped as the first
  * line; a `@variant`'s key lines run to the next blank or `@` line; `@anim`/`@still` lines don't end
- * a frame; an unknown `@section`'s lines are its own; bare rows with no `@frame` are one grid, blank
+ * a frame; a `@ramp` line (among the base key lines: pxart.py refuses one among a `@variant`'s) is
+ * read into doc.ramps; an unknown `@section`'s lines are its own; bare rows with no `@frame` are one grid, blank
  * lines and all. `imports` are the palettes of the file's `@palette` lines, in order.
  */
 export function parsePx(text: string, imports: Map<string, Rgba>[] = []): PxDoc {
@@ -77,6 +81,7 @@ export function parsePx(text: string, imports: Map<string, Rgba>[] = []): PxDoc 
     frames: [],
     anims: new Map(),
     stills: new Set(),
+    ramps: new Map(),
     unknown: new Set(),
   };
   for (const pal of imports) for (const [k, v] of pal) doc.palette.set(k, v);
@@ -113,6 +118,9 @@ export function parsePx(text: string, imports: Map<string, Rgba>[] = []): PxDoc 
         doc.variants.set(arg, variant);
         variantName = arg;
         state = "variant";
+      } else if (word === "@ramp") {
+        if (arg) doc.ramps.set(arg, rest);
+        state = "header";
       } else if (word === "@anim" || word === "@still") {
         if (word === "@anim") doc.anims.set(arg, { ms: ms ? Number(ms[1]) : undefined });
         else doc.stills.add(arg || "*");
@@ -173,6 +181,10 @@ export function resolvePx(path: string, read: (path: string) => string | null, s
     return resolvePx(p, read, new Set([...seen, path]));
   });
   const doc = parsePx(text, imported.map((d) => d.palette));
+  const ownRamps = doc.ramps;
+  doc.ramps = new Map();
+  for (const d of imported) for (const [name, keys] of d.ramps) doc.ramps.set(name, keys);
+  for (const [name, keys] of ownRamps) doc.ramps.set(name, keys);
   const own = doc.variants;
   doc.variants = new Map();
   for (const d of imported)

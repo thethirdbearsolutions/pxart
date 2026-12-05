@@ -112,6 +112,15 @@ pxart 1
   keys.json` writes the frames as key grids with the palette and its slots. A `@variant`
   gives a slot one color or a list, one per slot color. `pxart help slots` has the rules
   and the JSON shape.
+- **Ramps, `@ramp bark k b B`:** a palette line naming keys from dark to light, so a tool or a
+  command knows which keys make one material. The key options of `palette`, `shade`, `mask` and `paste` take `@bark` for
+  its keys, mixed with keys too: `--keep-lit @lumen,q`, `--lamplit @spill@0.42`, `shade --ramp @bark`. A
+  `@palette` file's ramps are imported (a file's own ramp of the same name wins); `palette FILE`
+  lists them; `palette --remove` takes a removed key out of the file's ramps, a rename in
+  `recolor` follows, and `--extract-to` and `extract --inline-palette` carry them (the latter with all
+  their keys). A ramp's name typed without its `@` is refused rather than read as keys. `@ramp` goes among the base
+  key lines, not a `@variant`'s. A ramp's
+  keys must be in the palette (`E_UNKNOWN_KEY` at its line). px.ts reads them as `doc.ramps`.
 - **`@still ui/life`:** a frame group that isn't an animation, one group a line (`@still grass` and `@still path`,
   not `@still grass,path`); top-level frames are no animation and need none. `@still *` marks every
   frame, top-level ids included (a parts file). `anim-set ui.px:ui/life --still` writes it
@@ -473,6 +482,9 @@ const doc = resolvePx('hero.px', (path) => texts[path] ?? null);
 const { width, height, data } = frameRgba(doc.frames[0], paletteFor(doc, 'dusk'));
 ctx.putImageData(new ImageData(data, width, height), 0, 0);
 ```
+
+`doc.ramps` maps each `@ramp` name to its keys, dark to light (its imports' ramps too), for a
+game that lights or recolors a whole material at once.
 
 For a game that recolors at runtime, px.ts keeps each slot's colors (`doc.slots`, and `slotsOf(doc,
 variant)` as a variant draws them). `paletteFor(doc, variant, { f: 2 })` picks slot colors by index, as
