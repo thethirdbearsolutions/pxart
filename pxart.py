@@ -884,7 +884,9 @@ CONVERTING
       --aseprite: sheet PNG + Aseprite-style JSON (frames, durations, frameTags; pivots as
         Aseprite writes them: meta.slices = one slice "pivot" with a key per frame index,
         {"frame": N, "bounds": {"x": 0, "y": 0, "w": W, "h": H}, "pivot": {"x": X, "y": Y}},
-        bounds = the whole frame, pivot relative to it, "pivot" left out for a frame without)
+        bounds = the whole frame, pivot relative to it, "pivot" left out for a frame without);
+        a @still frame keeps a duration (Aseprite's JSON has one on every frame) and gets
+        "data": "still", so a loader can tell it from a frame shown that long
       --tiled: sheet PNG + Tiled tileset JSON with per-tile animations in play order (worlds: help worlds)
       (--aseprite x.json and --tiled x.tsj write the same x.png)
       --font F.woff2|F.ttf: a pixel font of one file's frames, a glyph each (help fonts)
@@ -10950,6 +10952,8 @@ def cmd_export(a):
             frames.append({"filename": it.label, "frame": {"x": x, "y": y, "w": w, "h": h}, "rotated": False,
                            "trimmed": False, "spriteSourceSize": {"x": 0, "y": 0, "w": w, "h": h},
                            "sourceSize": {"w": w, "h": h}, "duration": it.ms})
+            if it.doc and it.doc.still(it.frame.group):  # Aseprite wants a duration on every frame: say it's a still
+                frames[-1]["data"] = "still"
         for doc, g, fs, tag_name in groups():
             if not doc.animated(g):
                 i += len(fs)

@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-05
+
+### Fixed
+
+- **`export --aseprite` now marks each `@still` frame (a tile, an icon) with `"data": "still"`,** so a game reading
+  the JSON can tell it from an animation frame. Its `duration` stays, as Aseprite's JSON gives every frame one
+  (PX-45).
+
 ## 2026-12-04
 
 ### Added
