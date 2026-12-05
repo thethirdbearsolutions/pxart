@@ -41,9 +41,9 @@ def test_paste_from_a_source_with_no_night_says_it_once(tmp_path, monkeypatch, c
     assert run("paste", "quarter.px", "--into", "tiles.px:b", "--at", "0,0") == 0
     lines = capsys.readouterr().out.splitlines()
     assert not [l for l in lines if l.startswith("WARNING")] and "would give those pixels new letters" not in str(lines)
-    assert ("note: quarter.px has no @variant night, so SRC (quarter.px)'s 'D' 'E' 'F' 'L' take tiles.px's night "
-            "colors, as tiles.px's own do (a key-for-key copy); paste --rekey D,E,F,L gives them new letters instead"
-            in lines)
+    assert ("note: quarter.px has no @variant night, so the keys SRC (quarter.px) draws, 'D' 'E' 'F' 'L', take "
+            "tiles.px's night colors, as tiles.px's own do (a key-for-key copy); paste --rekey D,E,F,L gives them new "
+            "letters instead, which tiles.px's night leaves at their base colors" in lines)
     assert pxart.parse(tmp_path / "tiles.px").frames[1].grid == ["LE..", "FD..", "....", "...."]  # keys kept
 
 
@@ -108,7 +108,7 @@ def test_review_3_after_a_partial_rekey_the_note_says_add(tmp_path, monkeypatch,
     setup(tmp_path, monkeypatch)
     assert run("paste", "quarter.px", "--into", "tiles.px:b", "--at", "0,0", "--rekey", "D,F") == 0
     out = capsys.readouterr().out  # PX-47: no night in quarter.px, so the one note says it
-    assert "'E' 'L' take tiles.px's night colors" in out and "adding E,L to --rekey gives them new letters instead" in out
+    assert "'E' 'L', take tiles.px's night colors" in out and "adding E,L to --rekey gives them new letters instead" in out
     (tmp_path / "lit.px").write_text(PAL + "@variant night\nS #8fd3ff\n\nLE\nFD\n")
     assert run("paste", "lit.px", "--into", "tiles.px:a", "--at", "0,0", "--rekey", "D,F") == 0
     out = capsys.readouterr().out
@@ -226,7 +226,7 @@ def test_paste_region_warns_only_for_the_keys_it_copies(tmp_path, monkeypatch, c
     setup(tmp_path, monkeypatch)
     assert run("paste", "quarter.px", "--region", "0,0,2,1", "--into", "tiles.px:b", "--at", "0,0") == 0
     out = capsys.readouterr().out
-    assert "SRC (quarter.px)'s 'E' 'L' take" in out and "paste --rekey E,L gives them" in out and "'D'" not in out
+    assert "SRC (quarter.px) draws, 'E' 'L', take" in out and "paste --rekey E,L gives them" in out and "'D'" not in out
 
 
 def test_paste_partly_off_the_frame_warns_only_for_what_lands(tmp_path, monkeypatch, capsys):

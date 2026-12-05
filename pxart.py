@@ -3391,10 +3391,12 @@ def said_vclash(label, d, ks, dst, opath, vmap, rekey_said, asked=None, fold=Fal
             listable = len(quiet) <= 6 and all(k.isalnum() for k in quiet)  # as rekey_tradeoff's list
             how = (f"adding {','.join(quiet) if listable else 'those keys'} to --rekey" if given is not None else
                    f"{rekey_said}" + (f" {','.join(quiet)}" if listable else ""))
-            lines.append(f"note: {d.path.name} has no @variant {' or '.join(lack)}, so {label}'s "
-                         f"{' '.join(map(repr, quiet))} take{'s' * (len(quiet) == 1)} {opath}'s {' and '.join(lack)} "
-                         f"colors, as {opath}'s own {'does' if len(quiet) == 1 else 'do'} (a key-for-key copy); {how} "
-                         f"gives {them} new letters instead")
+            one = len(quiet) == 1
+            lines.append(f"note: {d.path.name} has no @variant {' or '.join(lack)}, so the key{'s' * (not one)} "
+                         f"{label} draws, {' '.join(map(repr, quiet))}, take{'s' * one} {opath}'s "
+                         f"{' and '.join(lack)} colors, as {opath}'s own {'does' if one else 'do'} (a key-for-key copy); "
+                         f"{how} gives {them} new letters instead, which {opath}'s {' and '.join(lack)} "
+                         f"leave{'s' * (len(lack) == 1)} at {'its' if one else 'their'} base color{'s' * (not one)}")
             ks = [k for k in ks if k not in quiet]
     for k in ks:
         base, mine = d.resolved()[k], colors_in(d, k, names, vmap)
