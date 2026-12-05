@@ -435,7 +435,10 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
     that differ only in case (one file on macOS), is an error rather than one PNG replacing another, and
     `--prefix-file` ids them `roofs/roof-red`.
   - `export --aseprite x.json` writes a sprite sheet and JSON with frameTags (and pivots as
-    `meta.slices`, the shape Aseprite's own export uses).
+    `meta.slices`, the shape Aseprite's own export uses). A frame in no animation (a `@still` group's,
+    a tile, an icon, or a top-level one) keeps a `duration`, since Aseprite's JSON gives every frame one, and is
+    marked `"data": "still"` (pxart's own field; a reader that doesn't know it skips it), so a loader can tell it
+    from a frame meant to show for that long.
   - `export --tiled x.tsj` writes a tileset with tile animations, each whole group's frames in the order its
     `direction` plays them (a pingpong `0 1 2 3 2 1`; a part of a group in file order), since a Tiled animation is a
     list that loops forever. The animation sits on the group's first tile in the file (the one a `.map` names),

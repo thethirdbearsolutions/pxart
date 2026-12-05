@@ -23828,8 +23828,9 @@ def test_help_all_does_not_grow(capsys):
     # 76087 with autotile (PX-37), a new command: its usage, how pieces are named and picked, in twenty.
     # 76448 with @ramp lines (PX-32), a format line: what one is and where @NAME goes, in four, and @NAME in
     # shade's usage and extract --inline-palette carrying a ramp whole.
+    # 76728 with what --aseprite writes for a frame in no animation (PX-45), in three lines.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 76448
+    assert len(capsys.readouterr().out.encode()) <= 76728
 
 
 def test_help_says_each_shared_rule_once():
