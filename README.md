@@ -113,8 +113,8 @@ pxart 1
   gives a slot one color or a list, one per slot color. `pxart help slots` has the rules
   and the JSON shape.
 - **Ramps, `@ramp bark k b B`:** a palette line naming keys from dark to light, so a tool or a
-  command knows which keys make one material. Any option that takes keys takes `@bark` for them,
-  mixed with keys too: `--keep-lit @lumen,q`, `--lamplit @spill@0.42`, `shade --ramp @bark`. A
+  command knows which keys make one material. The key options of `palette`, `shade`, `mask` and `paste` take `@bark` for
+  its keys, mixed with keys too: `--keep-lit @lumen,q`, `--lamplit @spill@0.42`, `shade --ramp @bark`. A
   `@palette` file's ramps are imported (a file's own ramp of the same name wins); `palette FILE`
   lists them; `palette --remove` takes a removed key out of the file's ramps, a rename in
   `recolor` follows, and `--extract-to` and `extract --inline-palette` carry them (the latter with all

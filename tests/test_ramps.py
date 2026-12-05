@@ -225,3 +225,46 @@ def test_an_edit_keeps_each_ramp_line_where_it_was(tmp_path, monkeypatch):
     assert run("palette", "m.px", "--remove", "d,b", "--to", "a") == 0
     assert (tmp_path / "m.px").read_text() == ("pxart 1\na #000000\n@ramp ab a\n# mid\nc #222222\n. transparent\n"
                                                "@ramp abc a c\n\n@variant night\na #000010\n\n@ramp dark a\n\naaca\n")
+
+
+def test_removing_an_imported_key_trims_the_palette_files_ramps_too(tmp_path, monkeypatch, capsys):
+    """PR #58 review 1: the palette file's own @ramp lines lose the key that goes, so it and its importers still
+    parse."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "pal.px").write_text("pxart 1\na #000000\nb #111111\nc #222222\n@ramp ab a b\n")
+    (tmp_path / "s.px").write_text("pxart 1\n@palette pal.px\n@ramp mine c b\n\nac\n")
+    assert run("palette", "s.px", "--remove", "b") == 0
+    out = capsys.readouterr().out
+    assert "@ramp ab now a in pal.px" in out and "@ramp mine now c" in out
+    assert "@ramp ab a\n" in (tmp_path / "pal.px").read_text() and "@ramp mine c\n" in (tmp_path / "s.px").read_text()
+    pxart.parse(tmp_path / "s.px")
+
+
+def test_a_ramp_in_another_sprite_keeps_an_imported_key(tmp_path, monkeypatch, capsys):
+    """PR #58 review 2: another sprite whose @ramp names the key uses it, so it stays in the palette file."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "pal.px").write_text("pxart 1\na #000000\nb #111111\n")
+    (tmp_path / "s.px").write_text("pxart 1\n@palette pal.px\n\nab\n")
+    (tmp_path / "t.px").write_text("pxart 1\n@palette pal.px\n@ramp r a b\n\naa\n")
+    assert run("palette", "s.px", "--remove", "b", "--to", "a") == 0
+    assert "b stays in pal.px: t.px uses it" in capsys.readouterr().out
+    pxart.parse(tmp_path / "t.px")
+
+
+@pytest.mark.parametrize("argv", [["--remove", "@moss,o", "q"], ["--remove", "@moss", "o"]])
+def test_the_remove_hint_keeps_a_ramp_whole(tmp_path, monkeypatch, capsys, argv):
+    """PR #58 review 3: no traceback, and the hint's command names @moss as typed."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "f.px").write_text("pxart 1\nm #204020\nn #306030\no #50a050\nq #000000\n@ramp moss m n\n\nmnoq\n")
+    with pytest.raises(SystemExit):
+        pxart.main(["palette", "f.px", *argv])
+    err = capsys.readouterr().err
+    assert "Traceback" not in err and "--remove @moss," in err and "@mos," not in err
+
+
+def test_inline_palette_keeps_a_local_ramp_after_its_key(tree):
+    """PR #58 review 5: the imported keys go in above the file's own, and its @ramp line moves down with them."""
+    (tree / "tree.px").write_text(TREE.replace("q #203020\n", "q #203020\n@ramp moss q\nr #102010\n"))
+    assert run("extract", "tree.px", "-o", "solo.px", "--inline-palette") == 0
+    text = (tree / "solo.px").read_text()
+    assert "q #203020\n@ramp moss q\nr #102010\n" in text

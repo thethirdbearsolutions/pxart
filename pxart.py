@@ -45,9 +45,9 @@ FORMAT (.px)
   commands that render it print a WARNING naming them and the fix, and check notes it (and
   keys a local variant of that name leaves out).
   Slots, a key's alternatives for runtime recolors ('f #e0ac69 | #f5cfa0'): help slots.
-  Ramps: '@ramp bark k b B', a palette line, names keys dark to light. An option that takes
-  keys takes @bark for them, mixed with keys too: --keep-lit @lumen,q; --lamplit @spill@0.42;
-  shade --ramp @bark. A @palette file's ramps are imported; palette lists them.
+  Ramps: '@ramp bark k b B', a palette line, names keys dark to light. The key options of
+  palette, shade, mask and paste take @bark for them, mixed with keys: --keep-lit @lumen,q;
+  --lamplit @spill@0.42; shade --ramp @bark. A @palette file's ramps are imported; palette lists them.
 
   Anywhere a command takes FILE, FILE:SEL picks frames: SEL is a frame id or a parent
   path (FILE:walk/down = every walk/down/* frame), or a list of them, FILE:idle,walk/0;
@@ -2038,7 +2038,7 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
         for name, ks in doc.ramps.items():
             miss = [k for k in ks if k == "." or (k not in base and k not in (known or {}))]
             if miss:
-                err("E_UNKNOWN_KEY", f"@ramp {name} names {''.join(miss)!r}, "
+                err("E_UNKNOWN_KEY", f"@ramp {name} names {' '.join(map(repr, miss))}, "
                     + ("but '.' is transparent, not a tone" if miss == ["."] else
                        f"which {'is' if len(miss) == 1 else 'are'}n't in the palette: add "
                        f"{'it' if len(miss) == 1 else 'them'} with palette --add, or take "
@@ -7269,6 +7269,7 @@ def inline_palette(doc):
         | {k for ks in doc.all_ramps().values() for k in ks}  # a ramp comes along whole, its keys with it
     got = {k: c for k, c in doc.shared.items() if k in need and k not in doc.palette}
     doc.ramps = doc.all_ramps()
+    doc.ramp_at = {n: ("keys", at[1] + len(got)) if at[0] == "keys" else at for n, at in doc.ramp_at.items()}
     if doc.dot_at is not None:
         doc.dot_at += len(got)
     doc.palette = {**got, **doc.palette}
@@ -10535,18 +10536,7 @@ def remove_keys(doc, keys, to=None, within=None):
     local = [k for k in keys if k in doc.palette]
     if local:
         said.append("removed " + ", ".join(drop_key_lines(doc, local)))
-    gone = [k for k in keys if k not in doc.resolved()]
-    for name, ks in list(doc.ramps.items()):  # a ramp loses the keys that went; one left with none goes
-        out_ = [k for k in ks if k in gone]
-        if out_:
-            rest_ = [k for k in ks if k not in gone]
-            if rest_:
-                doc.ramps[name] = rest_
-            else:
-                del doc.ramps[name]
-                for store in (doc.lead, doc.raw, doc.at):
-                    store.pop(("ramp", name), None)
-            said.append(f"@ramp {name} " + (f"now {' '.join(rest_)}" if rest_ else "removed (it had no other keys)"))
+    said += trim_ramps(doc, [k for k in keys if k not in doc.resolved()])
     back = [k for k in local if k in doc.shared]
     if back:
         said.append(f"{' '.join(back)} now {'have' if len(back) > 1 else 'has'} the imported color"
@@ -10709,6 +10699,23 @@ def key_owner(doc, k):
     return None
 
 
+def trim_ramps(d, keys):
+    """d's own @ramp lines lose the keys going away; a ramp left with none goes. What changed, one line a ramp."""
+    said = []
+    for name, ks in list(d.ramps.items()):
+        if any(k in keys for k in ks):
+            rest = [k for k in ks if k not in keys]
+            if rest:
+                d.ramps[name] = rest
+            else:
+                del d.ramps[name]
+                for store in (d.lead, d.raw, d.at):
+                    store.pop(("ramp", name), None)
+            said.append(f"@ramp {name} " + (f"now {' '.join(rest)}" if rest else "removed (it had no other keys)")
+                        + ("" if d.frames else f" in {d.path.name}"))
+    return said
+
+
 def import_removal(doc, owners, within, later):
     """palette FILE --remove of imported keys ({key: the palette file defining it}): FILE's pixels are repainted
     already (remove_keys). Each palette file then loses the keys no other .px under DIR (within, else the directory
@@ -10738,17 +10745,19 @@ def import_removal(doc, owners, within, later):
                     del doc.variants[n][k]
                     for store in (doc.lead, doc.raw, doc.at):
                         store.pop(("vkey", n, k), None)
+        trimmed = trim_ramps(pdoc, gone) + trim_ramps(doc, gone)  # the palette file's ramps, and FILE's own
         said.append(f"removed {', '.join(drop_key_lines(pdoc, gone))} from {owner} (no other .px under {shown}/ "
                     f"uses {'them' if len(gone) > 1 else 'it'})"
                     + (f", and {doc.path.name}'s lines for {'them' if len(gone) > 1 else 'it'} in @variant "
                        f"{', '.join(mine)}" if mine else ""))
+        said += trimmed
         later.append(write_doc(pdoc))
     return said
 
 
 def key_users(owner, keys, where, skip):
     """{key: the .px files under `where` (not `skip`, not the palette file itself) that import `owner` and use the key
-    it defines: draw with it or list it in a variant, without a key line of their own}."""
+    it defines: draw with it, list it in a variant or name it in a @ramp, without a key line of their own}."""
     target, gone = pathlib.Path(owner).resolve(), {pathlib.Path(owner).resolve(), pathlib.Path(skip).resolve()}
     out = {}
     for p in in_dirs([str(where)]) if os.path.isdir(where) else []:
@@ -10761,7 +10770,7 @@ def key_users(owner, keys, where, skip):
         if target not in import_chain(d):
             continue
         drawn = set("".join(r for f in d.frames for r in f.grid))
-        listed_ = {k for over in d.variants.values() for k in over}
+        listed_ = {k for over in d.variants.values() for k in over} | {k for ks in d.ramps.values() for k in ks}
         for k in keys:
             if k not in d.palette and (k in drawn or k in listed_):
                 out.setdefault(k, []).append(os.path.relpath(p, where))
@@ -15046,19 +15055,22 @@ def remove_hint(a, extra):
             val = w.split("=", 1)[1] if "=" in w else (typed[i + 1] if i + 1 < len(typed) else "")
             i += 1 if "=" in w else 2
             first = val[:-1] if len(val) > 1 and val.endswith(",") else val  # '--remove a, b'
-            keys += key_list(first, "--remove") if "," in first and len(first) > 1 else list(first)
+            if "@" in first:  # a ramp's @NAME stays one word: the hint lists it, comma-separated
+                keys += [x for x in first.split(",") if x]
+            else:
+                keys += key_list(first, "--remove") if "," in first and len(first) > 1 else list(first)
             at = len(out) if at is None else at
             continue
         out.append(w)
         i += 1
     for x in extra:  # the stray key words: into the keys, out of the command (the last of each, not the file)
-        keys += list(x)
+        keys += [x] if x.startswith("@") else list(x)
         idx = max((n for n, w in enumerate(out) if w == x and w != a.file), default=None)
         if idx is not None:
             del out[idx]
             at = at - 1 if at is not None and idx < at else at
     keys = list(dict.fromkeys(keys))
-    forms = [",".join(keys)] if "," in keys else ["".join(keys), ",".join(keys)]
+    forms = [",".join(keys)] if "," in keys or any(len(k) > 1 for k in keys) else ["".join(keys), ",".join(keys)]
     words = [[f"--remove={f}"] if f.startswith("-") else ["--remove", f] for f in forms]
     if at is None:
         return f" (--remove takes its keys as one word: {' or '.join(' '.join(w) for w in words)})"

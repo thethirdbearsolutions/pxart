@@ -65,7 +65,8 @@ export function parseColor(text: string): Rgba | null {
  * Read a .px file as pxart.py reads it (checked against pxart's own renders of every example by
  * tests/test_px_ts.py): lines are trimmed; `#` lines are comments; `pxart N` is skipped as the first
  * line; a `@variant`'s key lines run to the next blank or `@` line; `@anim`/`@still` lines don't end
- * a frame; a `@ramp` line ends a `@variant`'s key lines, as pxart.py reads it; an unknown `@section`'s lines are its own; bare rows with no `@frame` are one grid, blank
+ * a frame; a `@ramp` line (among the base key lines: pxart.py refuses one among a `@variant`'s) is
+ * read into doc.ramps; an unknown `@section`'s lines are its own; bare rows with no `@frame` are one grid, blank
  * lines and all. `imports` are the palettes of the file's `@palette` lines, in order.
  */
 export function parsePx(text: string, imports: Map<string, Rgba>[] = []): PxDoc {
