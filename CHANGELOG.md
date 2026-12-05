@@ -16,6 +16,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Added
 
+- **`check` now notes two of a file's own keys that draw the same color by day and in every variant,** such as
+  `k` and `o` both `#1b1420`, which is often a slip. It is a note, not a failure, since stand-in keys can share a
+  color on purpose (PX-60).
+
 - **A palette can name its ramps, so a command takes a whole ramp by name.** Write `@ramp bark k b B` (dark to
   light) among the key lines; then `--keep-lit @lumen`, `--lamplit @spill@0.42` and `shade --ramp @bark` use those
   keys, and `palette FILE` lists them. Files without ramps read the same (PX-32).

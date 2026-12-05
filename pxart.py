@@ -302,7 +302,8 @@ CHECKING
       share a size. anim prints a group's vertical
       travel and headroom when its bottom edge (alpha 128+) moves.
       Non-ASCII chars that look like ASCII (Cyrillic/Greek 'а е о р с х у', fullwidth 'ｋ') get
-      a note: line, row, column and the letter they pass for.
+      a note: line, row, column and the letter they pass for. So do a file's own keys that
+      draw one color in the base and every variant ('k o #1b1420'): maybe a slip.
   stats FILE|DIR... [--colors] [--at x,y] [--exclude GLOB] [--variant V]
       Size, bbox ('x 1..22, y 0..20': ends included), colors (a directory, palette files and
       --exclude as for sheet).
@@ -5237,6 +5238,11 @@ def cmd_check(a):
                         f" ({''.join(k for k in same if k not in idle)}: with a variant line of {path}'s own"
                         + (f"; 'pxart palette {path} --remove {','.join(idle)}' drops the others' lines and renders "
                            "the same" if idle else "") + ")"))
+                twins = shared_colors(doc)
+                if twins:
+                    notes.append("local keys share a color in the base and every variant: " + "; ".join(
+                        f"{' '.join(ks)} {fmt_color(doc.palette[ks[0]])}" for ks in twins)
+                        + " (one may be a slip; stand-in keys a game tells apart by letter can share one)")
                 for k, c in doc.slots().items():
                     twice = [fmt_color(x) for x in dict.fromkeys(c) if c.count(x) > 1]
                     if twice:
@@ -10647,6 +10653,17 @@ def import_palette(doc, pal):
     if new:
         said.append(f"{out.name} now has {pal}'s @variant {', '.join(new)}")
     return "; ".join(said + [write_doc(doc)])
+
+
+def shared_colors(doc):
+    """check: groups of this file's own keys (not '.') that draw the same color in the base and in every variant
+    (lists of keys, in palette order). A variant that gives one its own color tells them apart, so they're no group."""
+    names = variant_names(doc)
+    pals = [doc.resolved()] + [doc.resolved(n) for n in names]
+    groups = {}
+    for k in doc.palette:
+        groups.setdefault(tuple(p[k] for p in pals), []).append(k)
+    return [ks for ks in groups.values() if len(ks) > 1]
 
 
 def redundant(doc, k):
