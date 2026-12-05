@@ -117,7 +117,9 @@ pxart 1
   mixed with keys too: `--keep-lit @lumen,q`, `--lamplit @spill@0.42`, `shade --ramp @bark`. A
   `@palette` file's ramps are imported (a file's own ramp of the same name wins); `palette FILE`
   lists them; `palette --remove` takes a removed key out of the file's ramps, a rename in
-  `recolor` follows, and `--extract-to` and `extract --inline-palette` carry them. A ramp's
+  `recolor` follows, and `--extract-to` and `extract --inline-palette` carry them (the latter with all
+  their keys). A ramp's name typed without its `@` is refused rather than read as keys. `@ramp` goes among the base
+  key lines, not a `@variant`'s. A ramp's
   keys must be in the palette (`E_UNKNOWN_KEY` at its line). px.ts reads them as `doc.ramps`.
 - **`@still ui/life`:** a frame group that isn't an animation, one group a line (`@still grass` and `@still path`,
   not `@still grass,path`); top-level frames are no animation and need none. `@still *` marks every

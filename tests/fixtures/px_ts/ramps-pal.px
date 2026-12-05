@@ -10,6 +10,7 @@ Y #fff4c0
 @ramp lumen y Y
 d #808080
 
+@ramp wood a b c
+
 @variant night
 a #150d08
-@ramp wood a b c

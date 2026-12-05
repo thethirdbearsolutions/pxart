@@ -23826,9 +23826,10 @@ def test_help_all_does_not_grow(capsys):
     # 73644 with FILE:GROUP/, the group alone (PX-73), in a line and a clause. 74326 with anim's steps figure
     # (PX-14), a walk's two strides compared so a limp reads as a number, which groups and views, in eight.
     # 76087 with autotile (PX-37), a new command: its usage, how pieces are named and picked, in twenty.
-    # 76368 with @ramp lines (PX-32), a format line: what one is and where @NAME goes, in four.
+    # 76429 with @ramp lines (PX-32), a format line: what one is and where @NAME goes, in four, and @NAME in
+    # shade's usage and extract --inline-palette carrying a ramp whole.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 76368
+    assert len(capsys.readouterr().out.encode()) <= 76429
 
 
 def test_help_says_each_shared_rule_once():

@@ -89,12 +89,27 @@ def test_a_ramp_after_a_grid_and_a_name_twice(tmp_path):
     assert [(i.code, i.line) for i in e.value.issues] == [("E_BAD_ARG", 4), ("E_PALETTE_AFTER_GRID", 8)]
 
 
-def test_a_ramp_line_ends_a_variants_key_lines(tmp_path):
+def test_a_ramp_among_a_variants_key_lines_is_an_error(tmp_path):
     p = tmp_path / "r.px"
-    p.write_text("pxart 1\na #000000\n@variant night\na #000010\n@ramp x a\nb #ffffff\n\nab\n")
-    doc = pxart.parse(p)
-    assert doc.palette == {"a": (0, 0, 0, 255), "b": (255, 255, 255, 255)} and doc.variants["night"] == {
-        "a": (0, 0, 16, 255)}
+    p.write_text("pxart 1\na #000000\n@variant night\na #000010\n@ramp x a\n\na\n")
+    with pytest.raises(pxart.PxError) as e:
+        pxart.parse(p)
+    assert [(i.code, i.line) for i in e.value.issues] == [("E_BAD_ARG", 5)]
+    assert "the same in every variant" in e.value.issues[0].msg
+
+
+@pytest.mark.parametrize("argv", [
+    ["shade", "tree.px", "--ramp", "bark"],
+    ["mask", "tree.px", "--drop-keys", "lumen"],
+    ["palette", "tree.px", "--variant", "night", "--derive-from", "base", "--keep-lit", "q,lumen"],
+    ["palette", "tree.px", "--variant", "night", "--derive-from", "base", "--lamplit", "bark@0.4"],
+])
+def test_a_ramps_name_without_its_at_is_refused(tree, argv):
+    (tree / "pal.px").write_text(PAL.replace("@ramp lumen y Y", "@ramp lumen y Y\nl #ffffff\nu #eeeeee\nm #dddddd\n"
+                                             "n #cccccc\ne #bbbbbb\nr #aaaaaa\nk #999999"))
+    before = (tree / "tree.px").read_text()
+    err = run(*argv)
+    assert "is a ramp's name: write @" in err and (tree / "tree.px").read_text() == before
 
 
 def test_check_strict_knows_ramp_lines(tree, capsys):
@@ -202,11 +217,11 @@ def test_a_ramp_needs_a_file():
 def test_an_edit_keeps_each_ramp_line_where_it_was(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     text = ("pxart 1\na #000000\nb #111111\n@ramp ab a b\nc #222222\n. transparent\n@ramp abc a b c\nd #333333\n\n"
-            "@variant night\na #000010\n@ramp dark a\n\nabcd\n")
+            "@variant night\na #000010\n\n@ramp dark a\n\nabcd\n")
     (tmp_path / "m.px").write_text(text)
     assert pxart.parse(tmp_path / "m.px").text() == text
     assert run("palette", "m.px", "--comment", "c", "mid") == 0
     assert (tmp_path / "m.px").read_text() == text.replace("c #222222", "# mid\nc #222222")
     assert run("palette", "m.px", "--remove", "d,b", "--to", "a") == 0
     assert (tmp_path / "m.px").read_text() == ("pxart 1\na #000000\n@ramp ab a\n# mid\nc #222222\n. transparent\n"
-                                               "@ramp abc a c\n\n@variant night\na #000010\n@ramp dark a\n\naaca\n")
+                                               "@ramp abc a c\n\n@variant night\na #000010\n\n@ramp dark a\n\naaca\n")

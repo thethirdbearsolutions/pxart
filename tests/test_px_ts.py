@@ -130,22 +130,3 @@ def test_px_ts_reads_ramps_as_pxart_does():
         seen += bool(want)
     assert seen >= 2  # the fixtures' ramps-pal.px and ramps.px at least
 
-
-def test_px_ts_ends_a_variants_key_lines_at_a_ramp_line(tmp_path):
-    """A key line after '@ramp' that follows a @variant's lines is a base key, in px.ts as in pxart.py (PX-32)."""
-    if not NODE:
-        skip("node isn't installed")
-    p = tmp_path / "v.px"
-    p.write_text("pxart 1\na #102030\n@variant night\na #000010\n@ramp r a\nb #ffffff\n\nab\n")
-    out = tmp_path / "out"
-    out.mkdir()
-    proc = subprocess.run([NODE, str(ROOT / "js" / "px-dump.ts"), str(out), str(p)], capture_output=True, text=True)
-    if proc.returncode != 0 and "Unknown file extension" in proc.stderr:
-        skip("this node can't run TypeScript directly (needs 22.18 or newer)")
-    assert proc.returncode == 0, proc.stderr
-    index = json.loads((out / "index.json").read_text())
-    blob = (out / "rgba.bin").read_bytes()
-    ours = [((e["frame"], e["variant"], e["pick"]), (e["w"], e["h"], blob[e["offset"]: e["offset"] + e["w"] * e["h"] * 4]))
-            for e in index]
-    assert ours == pxart_renders(p)
-    assert json.loads((out / "ramps.json").read_text()) == {str(p): {"r": ["a"]}}

@@ -465,7 +465,8 @@ EDITING (writes .px; -o defaults to editing the input in place)
       when it has one of the ids): 'frames FILE:SEL --copy-to OUT' adds them to it, and
       --replace overwrites it. --inline-palette makes OUT self-contained for a hand-off: the
       imported keys it uses become key lines, with their variant colors, and the @palette
-      lines go. OUT renders exactly like the source frames, in every variant.
+      lines go (an imported @ramp comes too, with all its keys). OUT renders exactly like the
+      source frames, in every variant.
   recolor FILE a=b ['a<>b'] ['a>b'] [c=#rrggbb] [-o OUT] [--region x,y,w,h] [--variant V]
       a=b repaints key a's pixels as key b (optionally only inside --region); 'a<>b' swaps
       keys a and b (in the region) in one step; quote it: unquoted < and > are shell
@@ -837,7 +838,7 @@ DRAWING (edits like EDITING: FILE[:SEL] draws on every selected frame, -o OUT, o
       For deriving path edges and corners from one tile. -o FILE:NEWGROUP turns a copy, as
       flip's. The shading turns with the pixels (a note says where the light went), so
       re-light with shade and outline --selective after.
-  shade FILE[:frame] --ramp d2,d1,base,l1[,l2] [--keys k1,k2] [--base K] [--light nw]
+  shade FILE[:frame] --ramp d2,d1,base,l1[,l2]|@NAME [--keys k1,k2] [--base K] [--light nw]
         [--strength N] [--region x,y,w,h] [--dither] [--preview P.png]
       Re-shade a material: the pixels whose key is in --keys (default: the ramp's keys, so a
       shaded material re-shades) get ramp tones by how they face the light. The ramp runs
@@ -1486,7 +1487,8 @@ class Doc:
         self.shared_variants = {}   # variants imported through @palette
         self.ramps = {}             # @ramp NAME k1 k2 ...: name -> [keys], dark to light (order kept)
         self.shared_ramps = {}      # ramps imported through @palette
-        self.ramp_at = {}           # where a @ramp line sat: ("keys", n key lines above it) or ("variant", NAME)
+        self.ramp_at = {}           # where a @ramp line sat: ("keys", n key lines above it) or ("variant", NAME) after
+        #                             that variant's block
         self.anims = {}             # group -> {"direction", "repeat", "ms"}
         self.stills = []            # groups marked @still: grouped, not animated
         self.frames = []
@@ -1567,7 +1569,7 @@ class Doc:
         """The keys of ramp NAME, dark to light, for an option's @NAME (what: the option, for the error)."""
         got = self.all_ramps()
         if name not in got:
-            have = sorted(got)
+            have = list(got)
             fail("E_SELECT", f"{what}: no @ramp {name!r} in {self.path}"
                  + (f" (it has: {', '.join(have)})" + guess(name, have) if have else
                     f"; a palette line '@ramp {name} a b c' names one, dark to light"), path=self.path)
@@ -1681,7 +1683,7 @@ class Doc:
             yield ("variant", name), 1, f"@variant {name}"
             for k, v in over.items():
                 yield ("vkey", name, k), 0, f"{k} {fmt_color(v)}"
-            yield from (ramp[n] for n in ramp if at[n] == ("variant", name))  # one that ended its key lines
+            yield from (ramp[n] for n in ramp if at[n] == ("variant", name))  # one after its block
         for i, (g, a) in enumerate(self.anims.items()):
             parts = [f"@anim {g}"] + [f"{k}={fmt_setting(a[k])}" for k in ("direction", "repeat", "ms", "pivot")
                                       if a.get(k) is not None]
@@ -1896,6 +1898,10 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                         + (" (a name starts with a letter: letters, digits, _ and -)"
                            if pos and not RAMP_RE.match(pos[0]) else ""), n)
                     continue
+                if state == "variant":
+                    err("E_BAD_ARG", f"@ramp {pos[0]} is among @variant {variant}'s key lines; a ramp is the same "
+                        "in every variant, so it goes among the base key lines (or after a blank line)", n)
+                    continue
                 if pos[0] in doc.ramps:
                     err("E_BAD_ARG", f"@ramp {pos[0]} defined twice", n)
                     continue
@@ -1904,8 +1910,8 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                     err("E_BAD_ARG", f"@ramp {pos[0]} names {twice[0]!r} twice", n)
                     continue
                 doc.ramps[pos[0]] = pos[1:]
-                doc.ramp_at[pos[0]] = ("variant", variant) if state == "variant" else \
-                    ("keys", len(doc.palette) + (doc.dot_at is not None))
+                doc.ramp_at[pos[0]] = ("variant", variant) if variant is not None else \
+                    ("keys", len(doc.palette) + (doc.dot_at is not None))  # after a variant's block, it stays there
                 keep(("ramp", pos[0]))
                 state = "header"
             elif word == "@variant":
@@ -2034,7 +2040,9 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
             if miss:
                 err("E_UNKNOWN_KEY", f"@ramp {name} names {''.join(miss)!r}, "
                     + ("but '.' is transparent, not a tone" if miss == ["."] else
-                       f"which {'is' if len(miss) == 1 else 'are'}n't in the palette"), doc.at.get(("ramp", name)))
+                       f"which {'is' if len(miss) == 1 else 'are'}n't in the palette: add "
+                       f"{'it' if len(miss) == 1 else 'them'} with palette --add, or take "
+                       f"{'it' if len(miss) == 1 else 'them'} off the line"), doc.at.get(("ramp", name)))
     if palette_only:
         if doc.frames:
             err("E_PALETTE_FILE", "a palette file can't contain grid rows", doc.frames[0].line)
@@ -8155,6 +8163,11 @@ RAMP_REF = re.compile(r"@([A-Za-z][A-Za-z0-9_\-]*)")
 def key_list(s, what, doc=None):
     """'a,b,c' or 'abc' -> ['a', 'b', 'c'] (',' may itself be a key in the comma form: ',,a' is ',' and 'a').
     '@bark' is the keys of doc's @ramp bark, dark to light, and mixes with keys: '@lumen,q' (each key once)."""
+    named = doc.all_ramps() if doc is not None else {}
+    bare = next((p for p in s.split(",") if len(p) > 1 and p in named), None)
+    if bare:  # 'bark' where a ramp is named bark: it would read as the keys b a r k
+        fail("E_BAD_ARG", f"{what}: {bare!r} is a ramp's name: write @{bare} for its keys ("
+             + " ".join(named[bare]) + f"), or the keys one by one, {','.join(bare)}, if you meant those")
     if "@" in s:
         keys = []
         for part in s.split(","):
