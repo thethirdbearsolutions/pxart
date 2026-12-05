@@ -20,7 +20,7 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   bark k b B` (darkest first) among the key lines of a sprite or its `@palette` file; then `shade --ramp @bark` or
   `palette --keep-lit @lumen` uses those keys. `palette FILE` lists ramps (PX-32).
 
-- **`check` now notes two of a file's own keys that draw the same color by day and in every variant** (`k` and `o`
+- **`check` now notes two of a sprite's own keys that draw the same color by day and in every variant** (`k` and `o`
   both `#1b1420`), often a typo. It is a note, not a failure, since keys a game recolors by letter may share a color
   on purpose, and it prints the commands that separate or merge them (PX-60).
 

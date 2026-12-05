@@ -302,7 +302,7 @@ CHECKING
       share a size. anim prints a group's vertical
       travel and headroom when its bottom edge (alpha 128+) moves.
       Non-ASCII chars that look like ASCII (Cyrillic/Greek 'а е о р с х у', fullwidth 'ｋ') get
-      a note: line, row, column and the letter they pass for. So do a file's own keys that
+      a note: line, row, column and the letter they pass for. So do a sprite's own keys that
       draw one color in the base and every variant ('k o #1b1420'): maybe a slip.
   stats FILE|DIR... [--colors] [--at x,y] [--exclude GLOB] [--variant V]
       Size, bbox ('x 1..22, y 0..20': ends included), colors (a directory, palette files and
@@ -5267,10 +5267,8 @@ def cmd_check(a):
                 if twins:
                     notes.append("local keys share a color in the base and every variant: " + "; ".join(
                         f"{' '.join(ks)} {fmt_color(doc.palette[ks[0]])}" for ks in twins)
-                        + " (one may be a slip; stand-in keys a game tells apart by letter can share one). To tell "
-                        + f"them apart: {shlex.join(['pxart', 'recolor', path, twins[0][1] + '=#rrggbb'])} (and "
-                        + "--variant V for a variant's line); to merge them: "
-                        + shlex.join(["pxart", "palette", path, "--remove", twins[0][1], "--to", twins[0][0]]))
+                        + " (one may be a slip; stand-in keys a game tells apart by letter can share one)"
+                        + twin_fixes(path, twins[0]))
                 for k, c in doc.slots().items():
                     twice = [fmt_color(x) for x in dict.fromkeys(c) if c.count(x) > 1]
                     if twice:
@@ -10683,14 +10681,25 @@ def import_palette(doc, pal):
     return "; ".join(said + [write_doc(doc)])
 
 
+def twin_fixes(path, ks):
+    """The commands for the first group of shared_colors: the recolor that gives one key a color of its own (a key
+    recolor can name: not '=', and '-' after --), and the palette --remove --to that merges one into another."""
+    k = next((k for k in ks[1:] + ks[:1] if k != "="), None)
+    tell = (f"to give {k} its own color: " + shlex.join(["pxart", "recolor", path] + (["--"] if k == "-" else [])
+                                                       + [k + "=#rrggbb"]) + " (and --variant V for a variant's line); ") \
+        if k else ""
+    merge = shlex.join(["pxart", "palette", path, "--remove", ks[1], "--to", ks[0]])
+    return f". For {' '.join(ks)}: {tell}to merge {ks[1]} into {ks[0]}: {merge}"
+
+
 def shared_colors(doc):
     """check: groups of this file's own keys (not '.') that draw the same color in the base and in every variant
     (lists of keys, in palette order). A variant that gives one its own color tells them apart, so they're no group."""
     names = variant_names(doc)
     pals = [doc.resolved()] + [doc.resolved(n) for n in names]
     groups = {}
-    for k in doc.palette:
-        groups.setdefault(tuple(p[k] for p in pals), []).append(k)
+    for k in doc.palette:  # every fully transparent color draws nothing: one color
+        groups.setdefault(tuple(CLEAR if not choices(p[k])[0][3] else p[k] for p in pals), []).append(k)
     return [ks for ks in groups.values() if len(ks) > 1]
 
 

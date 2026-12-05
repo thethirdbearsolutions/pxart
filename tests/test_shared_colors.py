@@ -22,7 +22,8 @@ def test_two_keys_one_color_get_a_note(tmp_path, capsys):
     assert code == 0
     assert "local keys share a color in the base and every variant: k o #1b1420 (one may be a slip" in out
     h = str(tmp_path / "h.px")
-    assert f"To tell them apart: pxart recolor {h} 'o=#rrggbb'" in out and f"to merge them: pxart palette {h} --remove o --to k" in out
+    assert (f"For k o: to give o its own color: pxart recolor {h} 'o=#rrggbb'" in out
+            and f"to merge o into k: pxart palette {h} --remove o --to k" in out)
 
 
 def test_a_variant_that_tells_them_apart_means_no_note(tmp_path, capsys):
@@ -42,3 +43,17 @@ def test_strict_does_not_fail_it_and_an_imported_twin_isnt_this_note(tmp_path, c
     (tmp_path / "pal.px").write_text("pxart 1\nk #1b1420\n")
     _, out = check(tmp_path, capsys, "pxart 1\n@palette pal.px\no #1b1420\n\nko\n")
     assert "share a color" not in out  # one of them imported: not two of the file's own
+
+
+def test_review_1_keys_recolor_reads_as_options_get_a_command_that_runs(tmp_path, capsys, monkeypatch):
+    """PR #61 review 1: '-' goes after --; '=' can't be named by recolor, so the other key is the one recolored."""
+    monkeypatch.chdir(tmp_path)
+    _, out = check(tmp_path, capsys, "pxart 1\n- #1b1420\n= #1b1420\n\n-=\n")
+    assert "to give - its own color: pxart recolor" in out and "-- '-=#rrggbb'" in out and "'==#" not in out
+    assert pxart.main(["recolor", str(tmp_path / "h.px"), "--", "-=#aabbcc"]) in (0, None)
+    assert "- #aabbcc" in (tmp_path / "h.px").read_text()
+
+
+def test_review_3_every_fully_transparent_color_is_one(tmp_path, capsys):
+    _, out = check(tmp_path, capsys, "pxart 1\na transparent\nb #ff000000\nc #00ff0000\n\nabc\n")
+    assert "a b c transparent" in out
