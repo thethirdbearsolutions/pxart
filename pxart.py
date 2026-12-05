@@ -885,8 +885,9 @@ CONVERTING
         Aseprite writes them: meta.slices = one slice "pivot" with a key per frame index,
         {"frame": N, "bounds": {"x": 0, "y": 0, "w": W, "h": H}, "pivot": {"x": X, "y": Y}},
         bounds = the whole frame, pivot relative to it, "pivot" left out for a frame without);
-        a @still frame keeps a duration (Aseprite's JSON has one on every frame) and gets
-        "data": "still", so a loader can tell it from a frame shown that long
+        a frame in no animation (a @still group's, a top-level one) keeps a duration (Aseprite's
+        JSON has one on every frame) and gets "data": "still", a field of pxart's that readers
+        which don't know it skip, so a loader can tell it from a frame shown that long
       --tiled: sheet PNG + Tiled tileset JSON with per-tile animations in play order (worlds: help worlds)
       (--aseprite x.json and --tiled x.tsj write the same x.png)
       --font F.woff2|F.ttf: a pixel font of one file's frames, a glyph each (help fonts)
@@ -10952,7 +10953,8 @@ def cmd_export(a):
             frames.append({"filename": it.label, "frame": {"x": x, "y": y, "w": w, "h": h}, "rotated": False,
                            "trimmed": False, "spriteSourceSize": {"x": 0, "y": 0, "w": w, "h": h},
                            "sourceSize": {"w": w, "h": h}, "duration": it.ms})
-            if it.doc and it.doc.still(it.frame.group):  # Aseprite wants a duration on every frame: say it's a still
+            if it.doc and not it.doc.animated(it.frame.group):  # a @still or top-level frame: in no tag. Aseprite
+                # wants a duration on every frame, so say it's a still
                 frames[-1]["data"] = "still"
         for doc, g, fs, tag_name in groups():
             if not doc.animated(g):

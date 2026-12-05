@@ -37,7 +37,7 @@ def test_a_still_frame_is_marked_and_keeps_its_duration(tmp_path):
     got, tags = frames(tmp_path, SRC)
     assert {k: (f["duration"], f.get("data")) for k, f in got.items()} == {
         "walk/0": (120, None), "walk/1": (120, None), "ui/heart": (100, "still"), "ui/star": (300, "still"),
-        "grass": (100, None)}  # a top-level frame isn't marked @still (as --indexed reads it): no mark
+        "grass": (100, "still")}  # a top-level frame is in no animation either
     assert [t["name"] for t in tags] == ["walk"] and tags[0]["repeat"] == "2"
 
 
