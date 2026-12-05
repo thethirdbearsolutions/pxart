@@ -1,0 +1,13 @@
+pxart 1
+@palette ramps-pal.px
+@ramp lumen Y y q
+q #203020
+@ramp moss q
+
+@variant night
+q #101810
+
+@frame a
+aabbcc
+yYqqyY
+dddddd

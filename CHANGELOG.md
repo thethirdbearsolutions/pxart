@@ -14,6 +14,12 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ## 2026-12-05
 
+### Added
+
+- **A palette can name its ramps, so a command takes a whole ramp by name.** Write `@ramp bark k b B` (dark to
+  light) among the key lines; then `--keep-lit @lumen`, `--lamplit @spill@0.42` and `shade --ramp @bark` use those
+  keys, and `palette FILE` lists them. Files without ramps read the same (PX-32).
+
 ### Changed
 
 - **`paste` and `frames --copy-to` print one note instead of a WARNING per key when the source file has no such
