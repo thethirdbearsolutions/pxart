@@ -17333,6 +17333,7 @@ def test_vclash_warning_not_printed_when_the_command_fails(tmp_path, capsys):
 
 def test_report_rekey_note_and_uncovered_note_on_lines_of_their_own(tmp_path, capsys):
     s, d = rk_pair(tmp_path)
+    s.write_text(SCARF_WALK)  # no dusk at all: the uncovered note is about that
     run("frames", f"{s}:walk", "--copy-to", d, "--rekey")
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith(f"note: --rekey gives {s}'s keys free ones in {d}:")
@@ -17547,7 +17548,7 @@ def test_rekey_explicit_crop_existing(tmp_path, capsys):
 def test_rekey_explicit_source_file_unchanged(tmp_path, capsys):
     s, d = rk_pair(tmp_path)
     run("frames", f"{s}:walk", "--copy-to", d, "--rekey", "r=I,k")
-    assert s.read_text() == SCARF_WALK
+    assert s.read_text() == SCARF_WALK_DUSK
 
 
 # --- the note that offers DST's same-base key anyway
