@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-05
+
+### Added
+
+- **A palette can name its ramps, so a command takes a whole ramp by name.** Write `@ramp bark k b B` (dark to
+  light) among the key lines; then `--keep-lit @lumen`, `--lamplit @spill@0.42` and `shade --ramp @bark` use those
+  keys, and `palette FILE` lists them. Files without ramps read the same (PX-32).
+
 ## 2026-12-04
 
 ### Added

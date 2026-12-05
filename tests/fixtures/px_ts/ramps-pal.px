@@ -1,0 +1,15 @@
+pxart 1
+# a palette file with ramps: px.ts reads them, and its key lines after them
+
+a #2a1a10
+b #4a3020
+@ramp bark a b
+c #7a5030
+y #ffe080
+Y #fff4c0
+@ramp lumen y Y
+d #808080
+
+@variant night
+a #150d08
+@ramp wood a b c
