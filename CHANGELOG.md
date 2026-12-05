@@ -16,24 +16,24 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Added
 
-- **`check` now notes two of a file's own keys that draw the same color by day and in every variant,** such as
-  `k` and `o` both `#1b1420`, which is often a slip. It is a note, not a failure, since stand-in keys can share a
-  color on purpose (PX-60).
+- **You can name a group of palette keys as a ramp and pass the name where a command takes keys.** Add `@ramp
+  bark k b B` (darkest first) among the key lines of a sprite or its `@palette` file; then `shade --ramp @bark` or
+  `palette --keep-lit @lumen` uses those keys. `palette FILE` lists ramps (PX-32).
 
-- **A palette can name its ramps, so a command takes a whole ramp by name.** Write `@ramp bark k b B` (dark to
-  light) among the key lines; then `--keep-lit @lumen`, `--lamplit @spill@0.42` and `shade --ramp @bark` use those
-  keys, and `palette FILE` lists them. Files without ramps read the same (PX-32).
+- **`check` now notes two of a file's own keys that draw the same color by day and in every variant** (`k` and `o`
+  both `#1b1420`), often a typo. It is a note, not a failure, since keys a game recolors by letter may share a color
+  on purpose, and it prints the commands that separate or merge them (PX-60).
 
 ### Changed
 
-- **`paste` and `frames --copy-to` print one note instead of a WARNING per key when the source file has no
-  variants at all** (pasting stand-in tiles with no night into a file that has one). The note names the `--rekey`
-  that would give those keys new letters. A source with variants of its own still gets its WARNINGs (PX-47).
+- **Pasting art that has no variants into a file with a night no longer prints a WARNING for every key.** `paste`
+  and `frames --copy-to` print one note: keys the file already has take its night colors. The note gives the
+  `--rekey` that pastes them under new letters instead, left in their day colors at night (PX-47).
 
 ### Fixed
 
-- **`export --aseprite` now marks each frame that isn't part of an animation (a tile, an icon) with `"data":
-  "still"`,** so a game reading the JSON can tell it from an animation frame. Its `duration` stays, as Aseprite's
+- **`export --aseprite` marks each frame entry that isn't part of any animation (a tile, an icon) with `"data":
+  "still"`.** Before, they looked like 100 ms animation frames. Each keeps its `duration`, since Aseprite's
   JSON gives every frame one (PX-45).
 
 ## 2026-12-04
