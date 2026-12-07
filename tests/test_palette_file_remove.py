@@ -135,11 +135,48 @@ def test_success_says_which_folders_were_checked(village, capsys):
     assert "checked the .px files under" in capsys.readouterr().out
 
 
-def test_to_dot_points_at_the_sprites(village, capsys):
-    msg = run_err("palette", village / "village.px", "--remove", "W", "--to", ".")
-    assert "pxart recolor" in msg and "tree.px W=." in msg and "village.px W=." not in msg
+def test_to_dot_erases_in_the_sprites(village, capsys):
+    """On a palette file, --to . erases the key where its importers use it, variant lines too (review 1, 4)."""
+    lamp = village / "lamp.px"
+    lamp.write_text("pxart 1\n@palette village.px\n@frame a\nkk\n@variant dusk\nW #445566\n")
+    assert run("palette", village / "village.px", "--remove", "W", "--to", ".") == 0
+    out = capsys.readouterr().out
+    assert "tree.px: erased 2 px of W" in out and "lamp.px: dropped its line for W in @variant dusk" in out
+    assert pxart.parse(village / "tree.px").get("tree").grid == [".kk.", "k.Bk", "kB.k", ".kk."]
+    assert run("check", village / "tree.px") == 0 and run("check", lamp) == 0
+
+
+def test_to_that_repaints_nothing_says_so(village, capsys):
+    """--to is never ignored without a word (review 1)."""
+    (village / "tree.px").unlink()
+    for to in ("B", "."):
+        (village / "village.px").write_text(PAL)
+        assert run("palette", village / "village.px", "--remove", "W", "--to", to) == 0
+        assert f"--to {to} repainted nothing: no .px under" in capsys.readouterr().out
+
+
+def test_a_key_the_palette_file_imports_too_breaks_no_sprite(village, capsys):
+    """Removing a key the palette file also gets from its own import leaves the sprites drawing it (review 3)."""
+    (village / "base.px").write_text("pxart 1\nW #eeeeee\n")
+    (village / "village.px").write_text(PAL.replace("pxart 1\n", "pxart 1\n@palette base.px\n"))
+    assert run("palette", village / "village.px", "--remove", "W") == 0
+    assert (village / "tree.px").read_text() == TREE and run("check", village / "tree.px") == 0
+
+
+def test_importers_are_written_before_the_palette_file(village, capsys):
+    """If a sprite can't be written, the palette file still has the key (review 2); the 'wrote' lines say the order."""
+    assert run("palette", village / "village.px", "--remove", "W", "--to", "B") == 0
+    out = capsys.readouterr().out
+    assert out.index("wrote") == out.index("wrote " + str(village / "tree.px"))
+
+
+def test_many_importers_point_at_the_listing(village, capsys):
+    for i in range(10):
+        (village / f"t{i}.px").write_text(TREE)
+    msg = run_err("palette", village / "village.px", "--remove", "W")
+    assert "11 .px files" in msg and "and 3 more (pxart palette" in msg and "lists who uses each key" in msg
 
 
 def test_o_out_says_the_sprites_are_not_repainted(village, capsys):
     assert run("palette", village / "village.px", "--remove", "W", "--to", "B", "-o", village / "new.px") == 0
-    assert "--to B repaints no sprite" in capsys.readouterr().out
+    assert "--to B repainted nothing: the sprites import village.px, which -o leaves" in capsys.readouterr().out

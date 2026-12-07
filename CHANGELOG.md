@@ -18,7 +18,7 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 - **`palette pal.px --remove K` on a shared palette file no longer leaves the sprites that import it drawing a key
   that's gone.** If sprites in its folder (and `--in DIR`) still use K, the remove is refused and names them; with
-  `--to J` it repaints K as J in those sprites too (PX-79).
+  `--to J` it repaints K as J in those sprites too (`--to .` erases it) (PX-79).
 
 ## 2026-12-05
 
