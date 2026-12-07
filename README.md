@@ -386,7 +386,8 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   renders as before; `--order o,t,k` puts those key lines first, comments and all; `--remove k,n` takes out keys
   no frame draws with (`--to j` repaints their pixels as j first; an imported key then goes from
   its palette file only when no other `.px` under the directory holding both, or `--in DIR`, uses
-  it); `--comment k 'text'`,
+  it; on a palette file, a key sprites under its directory, or `--in DIR`, still draw is refused
+  unless `--to j`, which repaints them in those sprites too); `--comment k 'text'`,
   `--comment @variant night 'text'` and `--comment-header 'text'` write the comment above
   a key line, a variant or the file; `palette FILE` alone lists the keys with their comments, then what each
   variant recolors darker or brighter, relists in its base color and inherits, with its

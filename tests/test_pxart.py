@@ -17731,7 +17731,7 @@ def test_remove_from_a_palette_file(tmp_path, capsys):
     assert run("palette", p, "--remove", "p") == 0
     out = capsys.readouterr().out
     assert "removed p (and its line in @variant night)" in out
-    assert "sprites that import pal.px and draw with p no longer can (check them)" in out
+    assert "no longer can" not in out and "repainted" not in out  # s.px imports pal.px but doesn't use p
     assert pxart.parse(p, palette_only=True).variants == {"night": {}}
 
 
@@ -23838,8 +23838,10 @@ def test_help_all_does_not_grow(capsys):
     # 76934 with paste's one note for a source with none of the variants that differ (PX-47), in two lines.
     # 77105 with check's note on a file's own keys that share a color (PX-60), in two lines, and recolor c=#hex's
     # reach (base only), in a clause.
+    # 77208 with palette --remove on a palette file refusing, or with --to repainting, the sprites that import it
+    # (PX-79), in three lines in place of two.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 77105
+    assert len(capsys.readouterr().out.encode()) <= 77208
 
 
 def test_help_says_each_shared_rule_once():
