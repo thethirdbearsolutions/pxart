@@ -17732,7 +17732,7 @@ def test_remove_from_a_palette_file(tmp_path, capsys):
     assert run("palette", p, "--remove", "p") == 0
     out = capsys.readouterr().out
     assert "removed p (and its line in @variant night)" in out
-    assert "sprites that import pal.px and draw with p no longer can (check them)" in out
+    assert "no longer can" not in out and "repainted" not in out  # s.px imports pal.px but doesn't use p
     assert pxart.parse(p, palette_only=True).variants == {"night": {}}
 
 
@@ -17759,7 +17759,8 @@ def test_readme_documents_remove():
     readme = " ".join((pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text().split())
     assert "`--remove k,n` takes out keys no frame draws with (`--to j` repaints their pixels as j first; an " \
         "imported key then goes from its palette file only when no other `.px` under the directory holding both, or " \
-        "`--in DIR`, uses it)" in readme
+        "`--in DIR`, uses it; on a palette file, a key sprites under its directory, and `--in DIR`, still use is " \
+        "refused unless `--to j`, which repaints them in those sprites too, or `--to .`, which erases them)" in readme
 
 
 # ---------------------------------------------------------------- every example command line in the help runs
@@ -23839,9 +23840,11 @@ def test_help_all_does_not_grow(capsys):
     # 76934 with paste's one note for a source with none of the variants that differ (PX-47), in two lines.
     # 77105 with check's note on a file's own keys that share a color (PX-60), in two lines, and recolor c=#hex's
     # reach (base only), in a clause.
-    # 77136 with a new compose/crop OUT carrying its layers' @ramp lines (PX-80), in a clause.
+    # 77255 with palette --remove on a palette file refusing, or with --to repainting (--to . erasing), the sprites
+    # that import it (PX-79), in four lines in place of two.
+    # 77286 with a new compose/crop OUT carrying its layers' @ramp lines (PX-80), in a clause.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 77136
+    assert len(capsys.readouterr().out.encode()) <= 77286
 
 
 def test_help_says_each_shared_rule_once():
