@@ -3468,6 +3468,9 @@ def rekey(doc, moves, frames=()):
         f.grid = ["".join(moves.get(c, c) for c in r) for r in f.grid]
     for k, v in moves.items():
         rename_key(doc, k, v)
+    # a ramp names keys: an imported one follows the moves too (rename_key renames only doc's own lines)
+    doc.shared_ramps = {n: [moves.get(k, k) for k in ks] for n, ks in doc.shared_ramps.items()}
+    doc.ramps = {n: [moves.get(k, k) for k in ks] for n, ks in doc.ramps.items()}
 
 
 def said_rekey(src, dst, moves, asked=()):
@@ -8804,7 +8807,7 @@ def seed_ramps(doc, docs, names, keep, gone):
                             f"{' '.join(k for k in ks if k not in got)}: OUT doesn't have "
                             f"{'them' if len(ks) - len(got) > 1 else 'it'} in its colors)")
     for line in said:
-        print(f"note: {doc.path.name}: {line}")
+        print(f"note: {doc.path}: {line}")
 
 
 def cmd_compose(a):

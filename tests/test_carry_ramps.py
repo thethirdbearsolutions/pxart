@@ -86,3 +86,17 @@ def test_used_keys_only_trims_a_ramp_with_a_note(art, capsys):
     said = capsys.readouterr().out
     assert pxart.parse(out).ramps == {"bark": ["b"]}
     assert "@ramp bark now b (--used-keys-only" in said
+
+
+def test_rekey_moves_an_imported_ramps_keys_too(art, capsys):
+    """A ramp a layer imports through @palette follows --rekey's moves, as its own ramps do (loop finding)."""
+    (art / "pal.px").write_text("pxart 1\ns #6a6a90\nS #9a9ac0\n@ramp gem s S\n")
+    (art / "gem.px").write_text("pxart 1\n@palette pal.px\n@frame a\nsS\nSs\n")
+    out = art / "s.px"
+    assert run("compose", f"{art / 'rock.px'}@0,0", f"{art / 'gem.px'}@2,0", "--size", "4x2", "-o", out,
+               "--rekey") == 0
+    doc = pxart.parse(out)
+    gem = doc.ramps["gem"]
+    assert len(gem) == 2 and "s" not in gem and "S" not in gem
+    assert [doc.palette[k] for k in gem] == [pxart.parse(art / "gem.px").resolved()[k] for k in "sS"]
+    assert run("shade", out, "--ramp", "@gem", "--dry-run") == 0
