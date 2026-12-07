@@ -502,9 +502,9 @@ EDITING (writes .px; -o defaults to editing the input in place)
   compose --map MAP [--tile N] -o OUT[:frame] [the options above] [LAYER@x,y ...]
       Stack single frames (later layers on top; '.' never overwrites) into one frame.
       Rules ('pxart help compose-rules' prints only these):
-        - A new OUT gets the layers' whole palettes, drawn with or not (for shade ramps). When
-          every layer imports the same @palette file, OUT imports it too; else its keys become
-          key lines.
+        - A new OUT gets the layers' whole palettes, drawn with or not, and their @ramp lines
+          (for shade ramps). When every layer imports the same @palette file, OUT imports it
+          too; else its keys (and ramps) become lines.
         - An existing OUT keeps its own palette, @palette and variants; each layer's keys join
           it.
         - Variants merge by name: OUT's night colors each layer's pixels as that layer's own
@@ -3472,6 +3472,9 @@ def rekey(doc, moves, frames=()):
         f.grid = ["".join(moves.get(c, c) for c in r) for r in f.grid]
     for k, v in moves.items():
         rename_key(doc, k, v)
+    # a ramp names keys: an imported one follows the moves too (rename_key renames only doc's own lines)
+    doc.shared_ramps = {n: [moves.get(k, k) for k in ks] for n, ks in doc.shared_ramps.items()}
+    doc.ramps = {n: [moves.get(k, k) for k in ks] for n, ks in doc.ramps.items()}
 
 
 def said_rekey(src, dst, moves, asked=()):
@@ -8752,6 +8755,7 @@ def seed_palette(doc, layers, gone=None, used_only=False, vmap=None, owners=None
                     doc.palette[k], whose[k], owners[k] = c, (names[id(d)], want_used), d
                 elif have[k] != c and not want_used:
                     left.append((k, names[id(d)]) + whose[k])
+    seed_ramps(doc, docs, names, keep, gone, used_only)
     looks = {}  # (id(doc), variant) -> its resolved palette
 
     def color(d, name, k):  # k in OUT's variant name, as d's file draws it (its base color when it has no such variant)
@@ -8776,6 +8780,45 @@ def seed_palette(doc, layers, gone=None, used_only=False, vmap=None, owners=None
                         and (owner is None or owner is d or color(owner, out, k) == c):
                     doc.variants.setdefault(out, {})[k] = c
     return left, whose
+
+
+def seed_ramps(doc, docs, names, keep, gone, used_only=False):
+    """A new OUT's @ramp lines: each layer file's own (and, when OUT doesn't import its @palette files, the ramps it
+    imports), in layer order, with the comments above them, so 'shade OUT --ramp @NAME' works as it did on the layer.
+    A ramp keeps the keys OUT has in that layer's colors (after --rekey's moves). A layer's own ramp wins over one of
+    that name OUT imports, as it did in the layer; a name an earlier layer gives other keys keeps those, and a note
+    says which were left out, as does one for a ramp that lost keys."""
+    if keep:
+        doc.shared_ramps = dict(docs[0].shared_ramps)
+    have, said, whose = doc.resolved(), [], {}
+    for d in docs:
+        mine, moved = d.resolved(), (gone or {}).get(id(d), ())
+        theirs = {**({} if keep else d.shared_ramps), **d.ramps}
+        for name, ks in theirs.items():
+            got = [k for k in ks if k not in moved and k in have and have[k] == mine.get(k)]
+            why = "--used-keys-only leaves out the keys the canvas doesn't draw" if used_only else \
+                "OUT has other colors for them, from other layers"
+            if not got:
+                said.append(f"{names[id(d)]}'s @ramp {name} ({' '.join(ks)}) is left out: none of its keys are OUT's "
+                            f"in its colors ({why})")
+                continue
+            if name in doc.ramps:  # an earlier layer's: OUT keeps it
+                if doc.ramps[name] != got:
+                    said.append(f"@ramp {name} is {whose[name]}'s ({' '.join(doc.ramps[name])}), so 'shade --ramp "
+                                f"@{name}' doesn't take {names[id(d)]}'s, {' '.join(got)} in OUT; a line '@ramp NAME "
+                                f"{' '.join(got)}' among OUT's keys adds it under another name")
+                continue
+            if name in doc.shared_ramps and doc.shared_ramps[name] == got:
+                continue  # OUT imports the same ramp
+            doc.ramps[name], whose[name] = got, names[id(d)]
+            lead = d.lead.get(("ramp", name))
+            if lead and name in d.ramps:
+                doc.lead[("ramp", name)] = list(lead)
+            if got != list(ks):
+                said.append(f"{names[id(d)]}'s @ramp {name} keeps {' '.join(got)}, not "
+                            f"{' '.join(k for k in ks if k not in got)} ({why})")
+    for line in said:
+        print(f"note: {doc.path}: {line}")
 
 
 def cmd_compose(a):
@@ -9208,8 +9251,11 @@ def compose(a, layers, dry=False, gone=None, vmap=None, notes=None, renamed=None
         target.grid = ["".join(n if o in blank else o for o, n in zip(was, now)) for was, now in zip(under, target.grid)]
     if fresh and getattr(a, "used_keys_only", False):  # keys that landed on the canvas; a cropped-away one goes
         left = set("".join(target.grid))
+        cut = [k for k in doc.palette if k not in left]
         doc.palette = {k: c for k, c in doc.palette.items() if k in left}
         doc.variants = {n: {k: c for k, c in over.items() if k in left} for n, over in doc.variants.items()}
+        for line in trim_ramps(doc, [k for k in cut if k not in doc.resolved()]):  # a ramp keeps the keys that stay
+            print(f"note: {doc.path.name}: {line} (--used-keys-only leaves out the keys the canvas doesn't draw)")
     if getattr(a, "crop_pivot", None):
         cuts += crop_pivot(doc, target, opath, osel, a.crop_pivot)
     undrawn = said_undrawn(opath, doc, target, owners) if fresh and not getattr(a, "used_keys_only", False) else None
