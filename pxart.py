@@ -897,6 +897,7 @@ CONVERTING
         JSON has one on every frame) and gets "data": "still", a field of pxart's that readers
         which don't know it skip, so a loader can tell it from a frame shown that long
       --tiled: sheet PNG + Tiled tileset JSON with per-tile animations in play order (worlds: help worlds)
+      --indexed: frames as key grids with the palette (help slots); no "ms" on a frame --aseprite marks still
       (--aseprite x.json and --tiled x.tsj write the same x.png)
       --font F.woff2|F.ttf: a pixel font of one file's frames, a glyph each (help fonts)
       FILE:SEL exports only those frames; several selectors of one file add up, in file
