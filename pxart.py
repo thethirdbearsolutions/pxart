@@ -899,6 +899,7 @@ CONVERTING
         JSON has one on every frame) and gets "data": "still", a field of pxart's that readers
         which don't know it skip, so a loader can tell it from a frame shown that long
       --tiled: sheet PNG + Tiled tileset JSON with per-tile animations in play order (worlds: help worlds)
+      --indexed: frames as key grids with the palette (help slots); no "ms" on a frame --aseprite marks still
       (--aseprite x.json and --tiled x.tsj write the same x.png)
       --font F.woff2|F.ttf: a pixel font of one file's frames, a glyph each (help fonts)
       FILE:SEL exports only those frames; several selectors of one file add up, in file
@@ -1274,7 +1275,8 @@ SLOTS = """SLOTS (pxart help slots)
       #rrggbbaa when not opaque. A game draws key k in variant V (slot color i) as V's k
       (its i-th when a list), else as slots' k's i-th, else as palette's k. "slots",
       "variants" and "animations" are there when empty too; "pivot" is left out for a
-      frame without one, and "ms" for a @still frame (a tile, an icon: nothing to play).
+      frame without one, and "ms" for a frame in no animation (a @still group's or a
+      top-level one: nothing to play), the frames --aseprite marks "data": "still".
       Frames are in export's id order (help CONVERTING), which "from" and "to" index; a
       @still group is no animation. repeat 0 is forever; a pingpong's N is N one-way passes,
       as Aseprite counts. --prefix-file ids frames and
@@ -11407,8 +11409,8 @@ def indexed_data(entries, its, groups):
     for n, it in enumerate(its):
         w, h = it.frame.size
         fr = {"id": it.label, "w": w, "h": h}
-        if not it.doc.still(it.frame.group):  # a @still frame isn't shown for a time: no ms for a game to play it by
-            fr["ms"] = it.ms
+        if it.doc.animated(it.frame.group):  # a frame in no animation (@still, top-level) isn't shown for a time: no
+            fr["ms"] = it.ms                    # ms for a game to play it by, as --aseprite marks it "still"
         if it.doc.pivot(it.frame):
             fr["pivot"] = dict(zip("xy", it.doc.pivot(it.frame)))
         frames.append({**fr, "rows": list(it.frame.grid)})

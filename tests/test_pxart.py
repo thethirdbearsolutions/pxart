@@ -23842,9 +23842,10 @@ def test_help_all_does_not_grow(capsys):
     # reach (base only), in a clause.
     # 77255 with palette --remove on a palette file refusing, or with --to repainting (--to . erasing), the sprites
     # that import it (PX-79), in four lines in place of two.
-    # 77286 with a new compose/crop OUT carrying its layers' @ramp lines (PX-80), in a clause.
+    # 77365 with export's --indexed line, which frames get no "ms" (PX-81), in one line.
+    # 77396 with a new compose/crop OUT carrying its layers' @ramp lines (PX-80), in a clause.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 77286
+    assert len(capsys.readouterr().out.encode()) <= 77396
 
 
 def test_help_says_each_shared_rule_once():
