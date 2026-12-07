@@ -38,6 +38,7 @@ def test_crop_carries_the_ramps(art, capsys):
     out = art / "cut.px"
     assert run("crop", art / "tree.px", "0,0,4,4", "-o", out) == 0
     assert pxart.parse(out).ramps == {"bark": ["b", "B", "L"]}
+    assert run("shade", out, "--ramp", "@bark", "--dry-run") == 0
 
 
 def test_rekey_moves_and_a_clashing_name_keeps_the_first(art, capsys):
@@ -46,10 +47,10 @@ def test_rekey_moves_and_a_clashing_name_keeps_the_first(art, capsys):
                "--rekey") == 0
     said = capsys.readouterr().out
     assert pxart.parse(out).ramps == {"bark": ["b", "B", "L"]}
-    assert "@ramp bark is layer 1 (" in said and "tree.px)'s (b B L); layer 2 (" in said
-    assert "log.px)'s, c a in it, is left out" in said
-    assert "'@ramp NAME c a'" in said
+    assert "@ramp bark is layer 1 (" in said and "tree.px)'s (b B L), so 'shade --ramp @bark' doesn't take" in said
+    assert "log.px)'s, c a in OUT; a line '@ramp NAME c a'" in said
     assert run("check", out) == 0
+    assert run("shade", out, "--ramp", "@bark", "--dry-run") == 0
 
 
 def test_rekeyed_ramp_follows_the_move(art, capsys):
@@ -100,3 +101,35 @@ def test_rekey_moves_an_imported_ramps_keys_too(art, capsys):
     assert len(gem) == 2 and "s" not in gem and "S" not in gem
     assert [doc.palette[k] for k in gem] == [pxart.parse(art / "gem.px").resolved()[k] for k in "sS"]
     assert run("shade", out, "--ramp", "@gem", "--dry-run") == 0
+
+
+def test_a_layers_own_ramp_wins_over_the_shared_import(art, capsys):
+    """A layer's own @ramp over an imported one of the same name wins in OUT as it did in the layer (review 1)."""
+    (art / "pal.px").write_text("pxart 1\nm #224422\nM #448844\nn #112211\n@ramp moss m M\n")
+    (art / "mossy.px").write_text("pxart 1\n@palette pal.px\n@ramp moss n m M\n@frame a\nnmM\n")
+    out = art / "s.px"
+    assert run("compose", f"{art / 'mossy.px'}@0,0", "--size", "3x1", "-o", out) == 0
+    doc = pxart.parse(out)
+    assert doc.palette_refs == ["pal.px"] and doc.all_ramps()["moss"] == ["n", "m", "M"]
+
+
+def test_the_comment_above_a_ramp_comes_along(art, capsys):
+    """Comments on @ramp lines come along, as on key lines (review 2)."""
+    (art / "tree.px").write_text(TREE.replace("@ramp bark", "# trunk, dark to light\n@ramp bark"))
+    out = art / "cut.px"
+    assert run("crop", art / "tree.px", "0,0,4,4", "-o", out) == 0
+    assert "# trunk, dark to light\n@ramp bark b B L" in out.read_text()
+
+
+def test_compose_used_keys_only_says_why(art, capsys):
+    """compose --used-keys-only trims a ramp and says it was --used-keys-only (review 3)."""
+    out = art / "s.px"
+    assert run("compose", f"{art / 'tree.px'}@0,0", "--size", "4x4", "-o", out, "--used-keys-only") == 0
+    said = capsys.readouterr().out
+    assert pxart.parse(out).ramps == {"bark": ["b", "B", "L"]}
+    (art / "t2.px").write_text(TREE.replace(".BL.", ".BB."))
+    out2 = art / "s2.px"
+    assert run("compose", f"{art / 't2.px'}@0,0", "--size", "4x4", "-o", out2, "--used-keys-only") == 0
+    said = capsys.readouterr().out
+    assert pxart.parse(out2).ramps == {"bark": ["b", "B"]}
+    assert "keeps b B, not L (--used-keys-only leaves out the keys the canvas doesn't draw)" in said

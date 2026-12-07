@@ -335,8 +335,9 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   would write, a new OUT's every line, and writes nothing;
   a new frame lands after its animation; a new file gets the layers' whole palette, their
   shared `@palette` re-pointed when they all import the same one, so a later `shade` ramp
-  finds its keys, or with `--used-keys-only` only the keys its frame uses; their `@ramp` lines
-  (following `--rekey`, the first layer's when two name different keys, with a note), and the
+  finds its keys, or with `--used-keys-only` only the keys its frame uses; it also gets the layers' `@ramp`
+  lines, following `--rekey` (when two layers give one name different keys, the first layer's wins and a
+  note says so); and it gets the
   comments on their key and `@variant` lines, each naming its file when there are several
   (`from keeper.px's @variant night, dusk here`; a `@variant`'s names only the files whose
   variant lines gave it keys, `the rest from pal.px's night`, and a line

@@ -8753,7 +8753,7 @@ def seed_palette(doc, layers, gone=None, used_only=False, vmap=None, owners=None
                     doc.palette[k], whose[k], owners[k] = c, (names[id(d)], want_used), d
                 elif have[k] != c and not want_used:
                     left.append((k, names[id(d)]) + whose[k])
-    seed_ramps(doc, docs, names, keep, gone)
+    seed_ramps(doc, docs, names, keep, gone, used_only)
     looks = {}  # (id(doc), variant) -> its resolved palette
 
     def color(d, name, k):  # k in OUT's variant name, as d's file draws it (its base color when it has no such variant)
@@ -8780,11 +8780,12 @@ def seed_palette(doc, layers, gone=None, used_only=False, vmap=None, owners=None
     return left, whose
 
 
-def seed_ramps(doc, docs, names, keep, gone):
+def seed_ramps(doc, docs, names, keep, gone, used_only=False):
     """A new OUT's @ramp lines: each layer file's own (and, when OUT doesn't import its @palette files, the ramps it
-    imports), in layer order, so 'shade OUT --ramp @NAME' works as it did on the layer. A ramp keeps the keys OUT has
-    in that layer's colors (after --rekey's moves); a name an earlier layer (or OUT's import) gives other keys keeps
-    those, and a note says which were left out, as does one for a ramp that lost keys."""
+    imports), in layer order, with the comments above them, so 'shade OUT --ramp @NAME' works as it did on the layer.
+    A ramp keeps the keys OUT has in that layer's colors (after --rekey's moves). A layer's own ramp wins over one of
+    that name OUT imports, as it did in the layer; a name an earlier layer gives other keys keeps those, and a note
+    says which were left out, as does one for a ramp that lost keys."""
     if keep:
         doc.shared_ramps = dict(docs[0].shared_ramps)
     have, said, whose = doc.resolved(), [], {}
@@ -8793,21 +8794,27 @@ def seed_ramps(doc, docs, names, keep, gone):
         theirs = {**({} if keep else d.shared_ramps), **d.ramps}
         for name, ks in theirs.items():
             got = [k for k in ks if k not in moved and k in have and have[k] == mine.get(k)]
+            why = "--used-keys-only leaves out the keys the canvas doesn't draw" if used_only else \
+                "OUT has other colors for them, from other layers"
             if not got:
-                said.append(f"{names[id(d)]}'s @ramp {name} ({' '.join(ks)}): none of its keys are OUT's in its colors")
+                said.append(f"{names[id(d)]}'s @ramp {name} ({' '.join(ks)}) is left out: none of its keys are OUT's "
+                            f"in its colors ({why})")
                 continue
-            was = doc.all_ramps().get(name)
-            if was is not None:
-                if was != got:
-                    said.append(f"@ramp {name} is {whose.get(name, 'its @palette')}'s ({' '.join(was)}); "
-                                f"{names[id(d)]}'s, {' '.join(got)} in it, is left out (a line '@ramp NAME "
-                                f"{' '.join(got)}' among its keys adds it under another name)")
+            if name in doc.ramps:  # an earlier layer's: OUT keeps it
+                if doc.ramps[name] != got:
+                    said.append(f"@ramp {name} is {whose[name]}'s ({' '.join(doc.ramps[name])}), so 'shade --ramp "
+                                f"@{name}' doesn't take {names[id(d)]}'s, {' '.join(got)} in OUT; a line '@ramp NAME "
+                                f"{' '.join(got)}' among OUT's keys adds it under another name")
                 continue
+            if name in doc.shared_ramps and doc.shared_ramps[name] == got:
+                continue  # OUT imports the same ramp
             doc.ramps[name], whose[name] = got, names[id(d)]
+            lead = d.lead.get(("ramp", name))
+            if lead and name in d.ramps:
+                doc.lead[("ramp", name)] = list(lead)
             if got != list(ks):
-                said.append(f"{names[id(d)]}'s @ramp {name} keeps {' '.join(got)} (not "
-                            f"{' '.join(k for k in ks if k not in got)}: OUT doesn't have "
-                            f"{'them' if len(ks) - len(got) > 1 else 'it'} in its colors)")
+                said.append(f"{names[id(d)]}'s @ramp {name} keeps {' '.join(got)}, not "
+                            f"{' '.join(k for k in ks if k not in got)} ({why})")
     for line in said:
         print(f"note: {doc.path}: {line}")
 
