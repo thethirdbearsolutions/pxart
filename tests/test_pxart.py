@@ -10491,7 +10491,8 @@ def test_seed_palette_returns_left_out_keys(tmp_path):
 
 def test_help_documents_compose_new_palette():
     doc = " ".join(pxart.__doc__.split())
-    assert "A new OUT gets the layers' whole palettes, drawn with or not (for shade ramps)" in doc
+    assert "A new OUT gets the layers' whole palettes, drawn with or not, and their @ramp lines (for shade ramps)" \
+        in doc
     assert "crop writes a new OUT the same way" in doc
 
 
