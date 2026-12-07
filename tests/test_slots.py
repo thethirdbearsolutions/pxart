@@ -402,7 +402,8 @@ def test_export_indexed_shape(tmp_path):
 
 def test_export_indexed_still_frames_have_no_ms(tmp_path):
     """A tile marked @still isn't shown for a time, so its frame carries no ms for a game to treat it as animation by
-    (PX-33: every frame said "ms": 100). Animated frames keep theirs; a top-level frame not marked still keeps its own."""
+    (PX-33: every frame said "ms": 100). Animated frames keep theirs; a top-level frame is in no animation either, so it
+    has none, as --aseprite marks it "still" (PX-81)."""
     tiles = "g #3a7d44\nw #2b5f8a\n@still *\n\n@frame bank/0\ngw\nww\n@frame bank/1\nwg\nww\n@frame lone\ngg\nww\n"
     p = write(tmp_path, "banks.px", tiles)
     assert run("export", p, "--indexed", tmp_path / "k.json") == 0
@@ -413,7 +414,20 @@ def test_export_indexed_still_frames_have_no_ms(tmp_path):
     p = write(tmp_path, "mixed.px", mixed)
     assert run("export", p, "--indexed", tmp_path / "m.json") == 0
     got = {f["id"]: f.get("ms") for f in json.loads((tmp_path / "m.json").read_text())["frames"]}
-    assert got == {"walk/0": 80, "walk/1": 80, "icons/a": None, "top": 100}
+    assert got == {"walk/0": 80, "walk/1": 80, "icons/a": None, "top": None}
+
+
+def test_export_indexed_and_aseprite_agree_on_what_is_still(tmp_path):
+    """--indexed has no ms on exactly the frames --aseprite marks "data": "still" (PX-81), a top-level frame with an
+    ms of its own included."""
+    src = "g #3a7d44\n@still ui\n@anim walk ms=80\n\n@frame walk/0\ng.\n@frame walk/1\n.g\n" \
+          "@frame ui/heart\ngg\n@frame grass ms=250\ng.\n"
+    p = write(tmp_path, "a.px", src)
+    assert run("export", p, "--aseprite", tmp_path / "o.json", "--indexed", tmp_path / "i.json") == 0
+    ase = {f["filename"]: f.get("data") for f in json.loads((tmp_path / "o.json").read_text())["frames"]}
+    idx = {f["id"]: f.get("ms") for f in json.loads((tmp_path / "i.json").read_text())["frames"]}
+    assert ase == {"walk/0": None, "walk/1": None, "ui/heart": "still", "grass": "still"}
+    assert idx == {"walk/0": 80, "walk/1": 80, "ui/heart": None, "grass": None}
 
 
 def test_export_indexed_empty_parts_are_there(tmp_path):
@@ -651,3 +665,22 @@ def test_a_slot_copies_and_pickles():
 def test_only_render_and_sheet_hide_slots_lines_on_failure():
     assert pxart.unsaid("slots a\nwrote x\n", "render") == "wrote x\n"
     assert pxart.unsaid("slots a\nwrote x\n", "check") == "slots a\nwrote x\n"
+
+
+def test_export_indexed_and_aseprite_agree_across_files(tmp_path):
+    """The agreement holds with --prefix-file over several files and under '@still *' (PR #63 review 5)."""
+    a = write(tmp_path, "a.px", "g #3a7d44\n@anim walk ms=80\n\n@frame walk/0\ng.\n@frame walk/1\n.g\n"
+                                "@frame grass ms=250\ng.\n")
+    b = write(tmp_path, "b.px", "g #3a7d44\n@still *\n\n@frame hat\ngg\n@frame boots/l\ng.\n")
+    assert run("export", a, b, "--prefix-file", "--aseprite", tmp_path / "o.json", "--indexed", tmp_path / "i.json") == 0
+    still = {f["filename"] for f in json.loads((tmp_path / "o.json").read_text())["frames"] if f.get("data") == "still"}
+    no_ms = {f["id"] for f in json.loads((tmp_path / "i.json").read_text())["frames"] if "ms" not in f}
+    assert still == no_ms == {"a/grass", "b/hat", "b/boots/l"}
+
+
+def test_help_says_which_indexed_frames_have_no_ms(capsys):
+    assert run("help", "slots") == 0 and run("help", "export") == 0
+    doc = " ".join(capsys.readouterr().out.split())
+    assert '"ms" for a frame in no animation (a @still group\'s or a top-level one: nothing to play)' in doc
+    assert '--indexed: frames as key grids with the palette (help slots); no "ms" on a frame --aseprite marks still' \
+        in doc
