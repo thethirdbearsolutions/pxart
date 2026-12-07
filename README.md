@@ -437,8 +437,8 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
     that differ only in case (one file on macOS), is an error rather than one PNG replacing another, and
     `--prefix-file` ids them `roofs/roof-red`.
   - `export --aseprite x.json` writes a sprite sheet and JSON with frameTags (and pivots as
-    `meta.slices`, the shape Aseprite's own export uses). A frame in no animation (a `@still` group's,
-    such as an icon, or a top-level one) keeps a `duration`, since Aseprite's JSON gives every frame one, and is
+    `meta.slices`, the shape Aseprite's own export uses). A frame in no animation (an icon in a `@still`
+    group, or a top-level frame) keeps a `duration`, since Aseprite's JSON gives every frame one, and is
     marked `"data": "still"` (pxart's own field; a reader that doesn't know it skips it), so a loader can tell it
     from a frame meant to show for that long.
   - `export --indexed keys.json` writes each frame as rows of palette keys, with the palette, its slots and

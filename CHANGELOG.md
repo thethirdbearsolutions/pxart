@@ -16,9 +16,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`export --indexed` leaves `ms` off a top-level frame (one with no `/` in its id), as it does for a `@still`
-  one,** so it agrees with `--aseprite`, which marks both as stills. Before, a top-level tile read as a 100 ms
-  animation frame (PX-81).
+- **`export --indexed` leaves `ms` off a top-level frame (one in no group), as it does for a `@still` one,** so
+  it agrees with `--aseprite`, which marks both as stills. Before, a top-level tile read as a timed animation
+  frame (PX-81).
 
 ## 2026-12-05
 

@@ -665,3 +665,22 @@ def test_a_slot_copies_and_pickles():
 def test_only_render_and_sheet_hide_slots_lines_on_failure():
     assert pxart.unsaid("slots a\nwrote x\n", "render") == "wrote x\n"
     assert pxart.unsaid("slots a\nwrote x\n", "check") == "slots a\nwrote x\n"
+
+
+def test_export_indexed_and_aseprite_agree_across_files(tmp_path):
+    """The agreement holds with --prefix-file over several files and under '@still *' (PR #63 review 5)."""
+    a = write(tmp_path, "a.px", "g #3a7d44\n@anim walk ms=80\n\n@frame walk/0\ng.\n@frame walk/1\n.g\n"
+                                "@frame grass ms=250\ng.\n")
+    b = write(tmp_path, "b.px", "g #3a7d44\n@still *\n\n@frame hat\ngg\n@frame boots/l\ng.\n")
+    assert run("export", a, b, "--prefix-file", "--aseprite", tmp_path / "o.json", "--indexed", tmp_path / "i.json") == 0
+    still = {f["filename"] for f in json.loads((tmp_path / "o.json").read_text())["frames"] if f.get("data") == "still"}
+    no_ms = {f["id"] for f in json.loads((tmp_path / "i.json").read_text())["frames"] if "ms" not in f}
+    assert still == no_ms == {"a/grass", "b/hat", "b/boots/l"}
+
+
+def test_help_says_which_indexed_frames_have_no_ms(capsys):
+    assert run("help", "slots") == 0 and run("help", "export") == 0
+    doc = " ".join(capsys.readouterr().out.split())
+    assert '"ms" for a frame in no animation (a @still group\'s or a top-level one: nothing to play)' in doc
+    assert '--indexed: frames as key grids with the palette (help slots); no "ms" on a frame --aseprite marks still' \
+        in doc
