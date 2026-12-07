@@ -20,6 +20,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   it agrees with `--aseprite`, which marks both as stills. Before, a top-level tile read as a timed animation
   frame (PX-81).
 
+- **`palette pal.px --remove K` on a shared palette file no longer leaves the sprites that import it drawing a key
+  that's gone.** If sprites in its folder (and `--in DIR`) still use K, the remove is refused and names them; with
+  `--to J` it repaints K as J in those sprites too (`--to .` erases it) (PX-79).
+
 ## 2026-12-05
 
 ### Added
