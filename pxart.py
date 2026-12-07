@@ -775,9 +775,9 @@ EDITING (writes .px; -o defaults to editing the input in place)
       DIR uses it (draws with it, or lists it in a variant, with no key line of its own); DIR
       is --in DIR, else the directory holding both FILE and the palette file. Otherwise it
       stays there, and a line names who uses it: 'b stays in pal.px: cavegirl.px uses it'.
-      On a palette file, the .px files under its directory (or --in DIR) that import it and
+      On a palette file, the .px files under its directory (and --in DIR) that import it and
       still use a removed key make it E_SELECT, naming them; --to j repaints the key as j in
-      them too (and drops their variant lines for it), then removes it.
+      them too, then removes it. One with its own line for the key keeps its variant colors.
 
       Order: --order o,t,k (or otk) moves FILE's own key lines to the top of its palette in
       that order, each with the comment and blank lines above it, the other keys after them as
@@ -10537,27 +10537,37 @@ def remove_keys(doc, keys, to=None, within=None):
 
     def erase(ks):  # recolor writes -o OUT, and --remove then edits OUT: the two act on one file
         return shlex.join(["pxart", "recolor", src, *(f"{k}=." for k in ks)] + (["-o", out] if doc.dest else []))
-    if to == ".":
+    if to == "." and doc.frames:
         fail("E_SELECT", f"--to '.': --to repaints with a key, and '.' isn't one (it's transparent); to erase "
              f"{''.join(keys)}'s pixels, then remove {'them' if len(keys) > 1 else 'it'}: {erase(keys)} && "
              + shlex.join(["pxart", "palette", *rest]), path=doc.path)
-    if to is not None and (to not in pal or to in keys):
+    if to == "." and not doc.frames:
+        pass  # after the scan: the files that draw them are where '.' would go
+    elif to is not None and (to not in pal or to in keys):
         fail("E_SELECT", f"--to {to!r}: " + (f"it is being removed" if to in keys else
                                               f"not a key of {doc.path}"), path=doc.path)
     imported = [k for k in keys if k not in doc.palette]
     owners = {k: key_owner(doc, k) for k in imported}
-    importers = {}
-    if not doc.dest or pathlib.Path(doc.dest).resolve() == doc.path.resolve():  # -o OUT: FILE, which they import, stays
-        mine = [k for k in keys if k in doc.palette]
-        where = pathlib.Path(within) if within else doc.path.resolve().parent
-        importers = importer_uses(doc, mine, where)
+    importers, keeps, scanned = {}, {}, []
+    mine = [k for k in keys if k in doc.palette]
+    if mine and (not doc.dest or pathlib.Path(doc.dest).resolve() == doc.path.resolve()):  # -o OUT: FILE stays
+        scanned = [str(doc.path.parent)] + ([within] if within else [])  # its folder, and --in DIR besides
+        importers, keeps = importer_uses(doc, mine, scanned)
+    shown = " and ".join(dict.fromkeys(x.rstrip("/") + "/" for x in scanned))
+    if to == "." and importers:
+        fail("E_SELECT", f"--to '.': --to repaints with a key, and '.' isn't one (it's transparent); to erase "
+             f"{''.join(keys)} in the files that draw {'them' if len(keys) > 1 else 'it'}, then remove "
+             f"{'them' if len(keys) > 1 else 'it'}: " + " && ".join(
+                 shlex.join(["pxart", "recolor", p + ":*" if len(pq) > 1 else p, *(f"{k}=." for k in ks)])
+                 for p, ks, pq in ((p, ks, parse(p, allow_empty=True).frames) for p, ks in importers.items())
+                 if any(ks.values()))
+             + " && " + shlex.join(["pxart", "palette", *rest]), path=doc.path)
     if importers and to is None:
-        shown = str(within or os.path.relpath(where)).rstrip("/")
-        each = "; ".join(f"{os.path.relpath(p, where)} ({', '.join(f'{k}: {n} px' if n else f'{k}: in a variant or @ramp' for k, n in ks.items())})"
+        each = "; ".join(f"{p} ({', '.join(f'{k}: {n} px' if n else f'{k}: in a variant or @ramp' for k, n in ks.items())})"
                          for p, ks in list(importers.items())[:3]) + (
             f"; and {len(importers) - 3} more" if len(importers) > 3 else "")
         fail("E_SELECT", f"--remove {''.join(keys)}: {len(importers)} .px file{'s' * (len(importers) > 1)} under "
-             f"{shown}/ that import{'s' * (len(importers) == 1)} {doc.path.name} still use{'s' * (len(importers) == 1)} "
+             f"{shown} that import{'s' * (len(importers) == 1)} {doc.path.name} still use{'s' * (len(importers) == 1)} "
              f"{'them' if len(keys) > 1 else 'it'}: {each}; give --to "
              "KEY to repaint them as KEY in those files first: "
              + shlex.join(["pxart", "palette", src, "--remove", keys_arg(keys)] + (["--in", within] if within else []))
@@ -10595,7 +10605,14 @@ def remove_keys(doc, keys, to=None, within=None):
                     f"{'s' * (len(back) > 1)} ({', '.join(f'{k} {fmt_color(doc.shared[k])}' for k in back)})")
     later = []
     if importers:
-        said += repaint_importers(importers, to, where, later)
+        said += repaint_importers(importers, to, later)
+    if keeps:
+        said += keep_overrides(keeps, later)
+    if scanned and (not doc.frames or importers or keeps):
+        said.append(f"checked the .px files under {shown} that import {doc.path.name}"
+                    + ("" if within else " (--in DIR checks more)"))
+    elif to is not None and local and doc.dest and not doc.frames:
+        said.append(f"--to {to} repaints no sprite: they import {doc.path.name}, which -o leaves as it is")
     if imported:
         said += import_removal(doc, owners, within, later)
     return "; ".join(said + [write_doc(doc)] + later)
@@ -10829,36 +10846,59 @@ def import_removal(doc, owners, within, later):
     return said
 
 
-def importer_uses(doc, keys, where):
-    """palette FILE --remove of FILE's own keys: {path under `where`: {key: px drawn}} for each other .px that imports
-    FILE (directly or through another palette file) and takes those keys from it: it draws with one, or lists it in a
-    variant or a @ramp, with no key line of its own. Such a file would break once the key goes."""
-    target, out = doc.path.resolve(), {}
-    if not keys or not os.path.isdir(where):
-        return out
-    for p in in_dirs([str(where)]):
-        if pathlib.Path(p).resolve() == target:
+def importer_uses(doc, keys, dirs):
+    """palette FILE --remove of FILE's own keys, over the .px files under `dirs` that import FILE (directly or
+    through another palette file): ({path: {key: px drawn}} for those that take a key from FILE, drawing it or listing
+    it in a variant or a @ramp, with no key line of their own: they would break once it goes;
+    {path: {(variant, key): color}} for those with their own key line whose variant color for it comes from FILE's
+    variant: it would fall back to their base color)."""
+    target, out, keep, seen = doc.path.resolve(), {}, {}, set()
+    for where in dirs:
+        if not os.path.isdir(where):
             continue
-        try:
+        for p in in_dirs([str(where)]):
+            real = pathlib.Path(p).resolve()
+            if real == target or real in seen:
+                continue
+            seen.add(real)
+            try:
+                d = parse(p, allow_empty=True) if _has_grid(p) else parse(p, palette_only=True)
+            except (OSError, PxError):
+                continue
+            if target not in import_chain(d):
+                continue
+            listed_ = {k for over in d.variants.values() for k in over} | {k for ks in d.ramps.values() for k in ks}
+            for k in keys:
+                if k in d.palette:
+                    for n, over in doc.variants.items():
+                        if k in over and k not in d.variants.get(n, {}) and d.shared_variants.get(n, {}).get(k) == over[k]:
+                            keep.setdefault(p, {})[(n, k)] = over[k]
+                    continue
+                owner = key_owner(d, k)
+                if owner is None or owner.resolve() != target:
+                    continue
+                n = sum(r.count(k) for f in d.frames for r in f.grid)
+                if n or k in listed_:
+                    out.setdefault(p, {})[k] = n
+    return out, keep
+
+
+def keep_overrides(keeps, later):
+    """The files importer_uses found with their own key line whose variant color came from the palette file: each
+    variant color becomes a line of their own, so they render as before. What it did; 'wrote' lines to `later`."""
+    said = []
+    for p, cs in keeps.items():
+        with reading(f"importer ({p})"):
             d = parse(p, allow_empty=True) if _has_grid(p) else parse(p, palette_only=True)
-        except (OSError, PxError):
-            continue
-        if target not in import_chain(d):
-            continue
-        listed_ = {k for over in d.variants.values() for k in over} | {k for ks in d.ramps.values() for k in ks}
-        for k in keys:
-            if k in d.palette:
-                continue
-            owner = key_owner(d, k)
-            if owner is None or owner.resolve() != target:
-                continue
-            n = sum(r.count(k) for f in d.frames for r in f.grid)
-            if n or k in listed_:
-                out.setdefault(p, {})[k] = n
-    return out
+        for (n, k), c in cs.items():
+            d.variants.setdefault(n, {})[k] = c
+        said.append(f"{p} keeps its own " + ", ".join(f"{k} in {n} ({fmt_color(c)})" for (n, k), c in cs.items())
+                    + " as a line of its own")
+        later.append(write_doc(d))
+    return said
 
 
-def repaint_importers(importers, to, where, later):
+def repaint_importers(importers, to, later):
     """palette FILE --remove KEYS --to J, FILE's own keys: each file that imports FILE and uses KEYS (importer_uses)
     gets their pixels repainted as J, and loses its variant lines and @ramp mentions of them (nothing defines them
     now). What it did; each file's 'wrote' line goes to `later`."""
@@ -10879,7 +10919,7 @@ def repaint_importers(importers, to, where, later):
                     dropped.append(f"{k} in @variant {n}")
         trimmed = trim_ramps(d, list(ks))
         drawn = [f"{n} px of {k}" for k, n in ks.items() if n]
-        said.append(f"{os.path.relpath(p, where)}: " + "; ".join((["repainted " + ", ".join(drawn) + f" as {to}"] if drawn else [])
+        said.append(f"{p}: " + "; ".join((["repainted " + ", ".join(drawn) + f" as {to}"] if drawn else [])
                                          + (["dropped its line for " + ", ".join(dropped)] if dropped else [])
                                          + trimmed))
         later.append(write_doc(d))

@@ -17758,7 +17758,8 @@ def test_readme_documents_remove():
     readme = " ".join((pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text().split())
     assert "`--remove k,n` takes out keys no frame draws with (`--to j` repaints their pixels as j first; an " \
         "imported key then goes from its palette file only when no other `.px` under the directory holding both, or " \
-        "`--in DIR`, uses it)" in readme
+        "`--in DIR`, uses it; on a palette file, a key sprites under its directory, and `--in DIR`, still draw is " \
+        "refused unless `--to j`, which repaints them in those sprites too)" in readme
 
 
 # ---------------------------------------------------------------- every example command line in the help runs
@@ -23838,10 +23839,10 @@ def test_help_all_does_not_grow(capsys):
     # 76934 with paste's one note for a source with none of the variants that differ (PX-47), in two lines.
     # 77105 with check's note on a file's own keys that share a color (PX-60), in two lines, and recolor c=#hex's
     # reach (base only), in a clause.
-    # 77208 with palette --remove on a palette file refusing, or with --to repainting, the sprites that import it
+    # 77230 with palette --remove on a palette file refusing, or with --to repainting, the sprites that import it
     # (PX-79), in three lines in place of two.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 77208
+    assert len(capsys.readouterr().out.encode()) <= 77230
 
 
 def test_help_says_each_shared_rule_once():

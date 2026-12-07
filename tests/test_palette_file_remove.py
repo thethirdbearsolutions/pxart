@@ -98,3 +98,48 @@ def test_o_out_leaves_the_importers_be(village, capsys):
     out = village / "new.px"
     assert run("palette", village / "village.px", "--remove", "W", "-o", out) == 0
     assert "W" not in out.read_text() and (village / "tree.px").read_text() == TREE
+
+
+def test_in_dir_adds_to_the_palette_files_own_folder(tmp_path, capsys):
+    """--in DIR checks DIR as well as the palette file's folder, never instead of it (loop finding)."""
+    (tmp_path / "pal").mkdir()
+    (tmp_path / "far").mkdir()
+    pal = tmp_path / "pal" / "village.px"
+    pal.write_text(PAL)
+    near = tmp_path / "pal" / "tree.px"
+    near.write_text(TREE)
+    far = tmp_path / "far" / "well.px"
+    far.write_text(TREE.replace("@palette village.px", "@palette ../pal/village.px"))
+    msg = run_err("palette", pal, "--remove", "W", "--in", tmp_path / "far")
+    assert "2 .px files" in msg and "tree.px (W: 2 px)" in msg and "well.px (W: 2 px)" in msg
+    assert run("palette", pal, "--remove", "W", "--to", "B", "--in", tmp_path / "far") == 0
+    assert run("check", near) == 0 and run("check", far) == 0
+
+
+def test_a_local_key_keeps_the_variant_color_it_took_from_the_palette_file(village, capsys):
+    """A sprite with its own W line but the palette file's night W keeps that night W as its own line (loop
+    finding): it renders as before in every variant."""
+    elder = village / "elder.px"
+    elder.write_text("pxart 1\n@palette village.px\nW #ff0000\n@frame a\nWk\n")
+    before = pxart.parse(elder).image(pxart.parse(elder).frames[0], "night").tobytes()
+    (village / "tree.px").unlink()
+    assert run("palette", village / "village.px", "--remove", "W") == 0
+    out = capsys.readouterr().out
+    assert "elder.px keeps its own W in night (#8888aa) as a line of its own" in out
+    doc = pxart.parse(elder)
+    assert doc.image(doc.frames[0], "night").tobytes() == before
+
+
+def test_success_says_which_folders_were_checked(village, capsys):
+    assert run("palette", village / "village.px", "--remove", "W", "--to", "B") == 0
+    assert "checked the .px files under" in capsys.readouterr().out
+
+
+def test_to_dot_points_at_the_sprites(village, capsys):
+    msg = run_err("palette", village / "village.px", "--remove", "W", "--to", ".")
+    assert "pxart recolor" in msg and "tree.px W=." in msg and "village.px W=." not in msg
+
+
+def test_o_out_says_the_sprites_are_not_repainted(village, capsys):
+    assert run("palette", village / "village.px", "--remove", "W", "--to", "B", "-o", village / "new.px") == 0
+    assert "--to B repaints no sprite" in capsys.readouterr().out
