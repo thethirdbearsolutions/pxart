@@ -23838,8 +23838,9 @@ def test_help_all_does_not_grow(capsys):
     # 76934 with paste's one note for a source with none of the variants that differ (PX-47), in two lines.
     # 77105 with check's note on a file's own keys that share a color (PX-60), in two lines, and recolor c=#hex's
     # reach (base only), in a clause.
+    # 77136 with a new compose/crop OUT carrying its layers' @ramp lines (PX-80), in a clause.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 77105
+    assert len(capsys.readouterr().out.encode()) <= 77136
 
 
 def test_help_says_each_shared_rule_once():

@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-07
+
+### Fixed
+
+- **A new file from `compose -o` or `crop -o` keeps its layers' `@ramp` lines,** so `shade NEW.px --ramp @bark`
+  works as it did on the layer. Keys `--rekey` moves are followed; when two layers use one ramp name for different
+  keys, the first layer's is kept and a note names the other (PX-80).
+
 ## 2026-12-05
 
 ### Added
