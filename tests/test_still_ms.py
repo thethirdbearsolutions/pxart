@@ -63,10 +63,10 @@ def test_two_top_level_frames_are_offered_one_group_and_a_slip_can_be_cleared(tm
     p = tmp_path / "n.px"
     p.write_text("pxart 1\nk #000000\n\n@frame sign ms=250\nk\n@frame sign_on ms=250\nk\n")
     _, out = run(capsys, "check", str(p))
-    assert f"pxart frames {p} --rename sign sign/0" in out and f"pxart frames {p} --rename sign_on sign/1" in out
+    assert f"pxart frames {p} --rename sign sign-anim/0" in out and f"pxart frames {p} --rename sign_on sign-anim/1" in out
     assert f"if the ms is a slip: pxart anim-set {p}:sign_on ms=" in out
-    run(capsys, "frames", str(p), "--rename", "sign", "sign/0")
-    run(capsys, "frames", str(p), "--rename", "sign_on", "sign/1")
+    run(capsys, "frames", str(p), "--rename", "sign_on", "sign-anim/1")  # either order works: the group is new
+    run(capsys, "frames", str(p), "--rename", "sign", "sign-anim/0")
     _, out = run(capsys, "check", str(p))
     assert "in no animation" not in out  # the pair plays as sign
 
@@ -85,3 +85,31 @@ def test_timing_on_a_still_group_is_noted_by_check(tmp_path, capsys):
     p.write_text("pxart 1\nk #000000\n@still ui\n@anim ui ms=150\n\n@frame ui/a\nk\n")
     _, out = run(capsys, "check", str(p))
     assert f"@anim ui sets timing, but @still ui keeps the group from playing; " in out
+
+
+def test_an_unrelated_top_level_frame_gets_its_own_group(tmp_path, capsys):
+    p = tmp_path / "q.px"
+    p.write_text("pxart 1\nk #000000\n\n@frame sign ms=250\nk\n@frame sign_on ms=250\nk\n@frame tree ms=100\nk\n")
+    _, out = run(capsys, "check", str(p))
+    assert f"pxart frames {p} --rename tree tree/0;" in out
+
+
+def test_a_frame_id_that_is_also_a_group_frees_it_first_and_lands_in_a_free_group(tmp_path, capsys):
+    p = tmp_path / "c.px"
+    p.write_text("pxart 1\nk #000000\n\n@frame sign ms=250\nk\n@frame sign/0\nk\n@frame sign/1\nk\n")
+    _, out = run(capsys, "check", str(p))
+    assert f"pxart frames {p} --rename sign/ sign-anim/ then pxart frames {p} --rename sign sign-anim2/0" in out
+    run(capsys, "frames", str(p), "--rename", "sign/", "sign-anim/")
+    run(capsys, "frames", str(p), "--rename", "sign", "sign-anim2/0")
+    ids = [f.id for f in pxart.parse(p).frames]
+    assert ids == ["sign-anim2/0", "sign-anim/0", "sign-anim/1"]
+
+
+def test_a_pivot_on_a_still_group_is_no_timing_and_repeat_is(tmp_path, capsys):
+    p = tmp_path / "g.px"
+    p.write_text("pxart 1\nk #000000\n@still ui\n\n@frame ui/a\nk\n")
+    code, out = run(capsys, "anim-set", f"{p}:ui", "pivot=0,0")
+    assert code == 0 and "nothing plays" not in out
+    run(capsys, "anim-set", f"{p}:ui", "repeat=2")
+    _, out = run(capsys, "check", str(p))
+    assert "@anim ui sets timing, but @still ui keeps the group from playing" in out
