@@ -335,7 +335,9 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   would write, a new OUT's every line, and writes nothing;
   a new frame lands after its animation; a new file gets the layers' whole palette, their
   shared `@palette` re-pointed when they all import the same one, so a later `shade` ramp
-  finds its keys, or with `--used-keys-only` only the keys its frame uses, and the
+  finds its keys, or with `--used-keys-only` only the keys its frame uses; it also gets the layers' `@ramp`
+  lines, following `--rekey` (when two layers give one name different keys, the first layer's wins and a
+  note says so); and it gets the
   comments on their key and `@variant` lines, each naming its file when there are several
   (`from keeper.px's @variant night, dusk here`; a `@variant`'s names only the files whose
   variant lines gave it keys, `the rest from pal.px's night`, and a line
@@ -386,7 +388,8 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   renders as before; `--order o,t,k` puts those key lines first, comments and all; `--remove k,n` takes out keys
   no frame draws with (`--to j` repaints their pixels as j first; an imported key then goes from
   its palette file only when no other `.px` under the directory holding both, or `--in DIR`, uses
-  it); `--comment k 'text'`,
+  it; on a palette file, a key sprites under its directory, and `--in DIR`, still use is refused
+  unless `--to j`, which repaints them in those sprites too, or `--to .`, which erases them); `--comment k 'text'`,
   `--comment @variant night 'text'` and `--comment-header 'text'` write the comment above
   a key line, a variant or the file; `palette FILE` alone lists the keys with their comments, then what each
   variant recolors darker or brighter, relists in its base color and inherits, with its
@@ -438,10 +441,13 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
     that differ only in case (one file on macOS), is an error rather than one PNG replacing another, and
     `--prefix-file` ids them `roofs/roof-red`.
   - `export --aseprite x.json` writes a sprite sheet and JSON with frameTags (and pivots as
-    `meta.slices`, the shape Aseprite's own export uses). A frame in no animation (a `@still` group's,
-    a tile, an icon, or a top-level one) keeps a `duration`, since Aseprite's JSON gives every frame one, and is
+    `meta.slices`, the shape Aseprite's own export uses). A frame in no animation (an icon in a `@still`
+    group, or a top-level frame) keeps a `duration`, since Aseprite's JSON gives every frame one, and is
     marked `"data": "still"` (pxart's own field; a reader that doesn't know it skips it), so a loader can tell it
     from a frame meant to show for that long.
+  - `export --indexed keys.json` writes each frame as rows of palette keys, with the palette, its slots and
+    variants, for a game that recolors at runtime (`pxart help slots`). A frame in no animation has no `"ms"`:
+    the same frames `--aseprite` marks still.
   - `export --tiled x.tsj` writes a tileset with tile animations, each whole group's frames in the order its
     `direction` plays them (a pingpong `0 1 2 3 2 1`; a part of a group in file order), since a Tiled animation is a
     list that loops forever. The animation sits on the group's first tile in the file (the one a `.map` names),

@@ -12,6 +12,22 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-07
+
+### Fixed
+
+- **A new file from `compose -o` or `crop -o` keeps the source files' `@ramp` lines** (named shading ramps), so
+  `shade NEW.px --ramp @bark` works as it did on the source. A ramp follows keys `--rekey` renames. When two sources
+  give one ramp name different keys, the first one given wins and a note names the other (PX-80).
+
+- **In `export --indexed` JSON, a top-level frame (one in no animation group, such as a tile) has no `ms`
+  duration,** like a `@still` frame, so a game reads it as a still, as `--aseprite`'s JSON already says. Before, it
+  got `"ms": 100` and looked like an animation frame (PX-81).
+
+- **`palette pal.px --remove K` on a shared palette file no longer breaks the sprites that import it.** If
+  sprites under its folder, or under `--in DIR` too, still use K, nothing changes and the error names them; `--to J`
+  repaints K as J in those sprites (`--to .` erases it), then removes K (PX-79).
+
 ## 2026-12-05
 
 ### Added

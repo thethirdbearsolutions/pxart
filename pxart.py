@@ -503,9 +503,9 @@ EDITING (writes .px; -o defaults to editing the input in place)
   compose --map MAP [--tile N] -o OUT[:frame] [the options above] [LAYER@x,y ...]
       Stack single frames (later layers on top; '.' never overwrites) into one frame.
       Rules ('pxart help compose-rules' prints only these):
-        - A new OUT gets the layers' whole palettes, drawn with or not (for shade ramps). When
-          every layer imports the same @palette file, OUT imports it too; else its keys become
-          key lines.
+        - A new OUT gets the layers' whole palettes, drawn with or not, and their @ramp lines
+          (for shade ramps). When every layer imports the same @palette file, OUT imports it
+          too; else its keys (and ramps) become lines.
         - An existing OUT keeps its own palette, @palette and variants; each layer's keys join
           it.
         - Variants merge by name: OUT's night colors each layer's pixels as that layer's own
@@ -776,8 +776,10 @@ EDITING (writes .px; -o defaults to editing the input in place)
       DIR uses it (draws with it, or lists it in a variant, with no key line of its own); DIR
       is --in DIR, else the directory holding both FILE and the palette file. Otherwise it
       stays there, and a line names who uses it: 'b stays in pal.px: cavegirl.px uses it'.
-      A palette file's own --remove can't see the sprites that import it: check them after
-      (palette pal.px --in DIR shows who draws with each key).
+      On a palette file, the .px files under its directory (and --in DIR) that import it and
+      still use a removed key make it E_SELECT, naming them; --to j repaints the key as j in
+      them too (--to . erases it), then removes it. One with its own line for the key keeps
+      its variant colors.
 
       Order: --order o,t,k (or otk) moves FILE's own key lines to the top of its palette in
       that order, each with the comment and blank lines above it, the other keys after them as
@@ -898,6 +900,7 @@ CONVERTING
         JSON has one on every frame) and gets "data": "still", a field of pxart's that readers
         which don't know it skip, so a loader can tell it from a frame shown that long
       --tiled: sheet PNG + Tiled tileset JSON with per-tile animations in play order (worlds: help worlds)
+      --indexed: frames as key grids with the palette (help slots); no "ms" on a frame --aseprite marks still
       (--aseprite x.json and --tiled x.tsj write the same x.png)
       --font F.woff2|F.ttf: a pixel font of one file's frames, a glyph each (help fonts)
       FILE:SEL exports only those frames; several selectors of one file add up, in file
@@ -1273,7 +1276,8 @@ SLOTS = """SLOTS (pxart help slots)
       #rrggbbaa when not opaque. A game draws key k in variant V (slot color i) as V's k
       (its i-th when a list), else as slots' k's i-th, else as palette's k. "slots",
       "variants" and "animations" are there when empty too; "pivot" is left out for a
-      frame without one, and "ms" for a @still frame (a tile, an icon: nothing to play).
+      frame without one, and "ms" for a frame in no animation (a @still group's or a
+      top-level one: nothing to play), the frames --aseprite marks "data": "still".
       Frames are in export's id order (help CONVERTING), which "from" and "to" index; a
       @still group is no animation. repeat 0 is forever; a pingpong's N is N one-way passes,
       as Aseprite counts. --prefix-file ids frames and
@@ -3492,6 +3496,9 @@ def rekey(doc, moves, frames=()):
         f.grid = ["".join(moves.get(c, c) for c in r) for r in f.grid]
     for k, v in moves.items():
         rename_key(doc, k, v)
+    # a ramp names keys: an imported one follows the moves too (rename_key renames only doc's own lines)
+    doc.shared_ramps = {n: [moves.get(k, k) for k in ks] for n, ks in doc.shared_ramps.items()}
+    doc.ramps = {n: [moves.get(k, k) for k in ks] for n, ks in doc.ramps.items()}
 
 
 def said_rekey(src, dst, moves, asked=()):
@@ -8772,6 +8779,7 @@ def seed_palette(doc, layers, gone=None, used_only=False, vmap=None, owners=None
                     doc.palette[k], whose[k], owners[k] = c, (names[id(d)], want_used), d
                 elif have[k] != c and not want_used:
                     left.append((k, names[id(d)]) + whose[k])
+    seed_ramps(doc, docs, names, keep, gone, used_only)
     looks = {}  # (id(doc), variant) -> its resolved palette
 
     def color(d, name, k):  # k in OUT's variant name, as d's file draws it (its base color when it has no such variant)
@@ -8796,6 +8804,45 @@ def seed_palette(doc, layers, gone=None, used_only=False, vmap=None, owners=None
                         and (owner is None or owner is d or color(owner, out, k) == c):
                     doc.variants.setdefault(out, {})[k] = c
     return left, whose
+
+
+def seed_ramps(doc, docs, names, keep, gone, used_only=False):
+    """A new OUT's @ramp lines: each layer file's own (and, when OUT doesn't import its @palette files, the ramps it
+    imports), in layer order, with the comments above them, so 'shade OUT --ramp @NAME' works as it did on the layer.
+    A ramp keeps the keys OUT has in that layer's colors (after --rekey's moves). A layer's own ramp wins over one of
+    that name OUT imports, as it did in the layer; a name an earlier layer gives other keys keeps those, and a note
+    says which were left out, as does one for a ramp that lost keys."""
+    if keep:
+        doc.shared_ramps = dict(docs[0].shared_ramps)
+    have, said, whose = doc.resolved(), [], {}
+    for d in docs:
+        mine, moved = d.resolved(), (gone or {}).get(id(d), ())
+        theirs = {**({} if keep else d.shared_ramps), **d.ramps}
+        for name, ks in theirs.items():
+            got = [k for k in ks if k not in moved and k in have and have[k] == mine.get(k)]
+            why = "--used-keys-only leaves out the keys the canvas doesn't draw" if used_only else \
+                "OUT has other colors for them, from other layers"
+            if not got:
+                said.append(f"{names[id(d)]}'s @ramp {name} ({' '.join(ks)}) is left out: none of its keys are OUT's "
+                            f"in its colors ({why})")
+                continue
+            if name in doc.ramps:  # an earlier layer's: OUT keeps it
+                if doc.ramps[name] != got:
+                    said.append(f"@ramp {name} is {whose[name]}'s ({' '.join(doc.ramps[name])}), so 'shade --ramp "
+                                f"@{name}' doesn't take {names[id(d)]}'s, {' '.join(got)} in OUT; a line '@ramp NAME "
+                                f"{' '.join(got)}' among OUT's keys adds it under another name")
+                continue
+            if name in doc.shared_ramps and doc.shared_ramps[name] == got:
+                continue  # OUT imports the same ramp
+            doc.ramps[name], whose[name] = got, names[id(d)]
+            lead = d.lead.get(("ramp", name))
+            if lead and name in d.ramps:
+                doc.lead[("ramp", name)] = list(lead)
+            if got != list(ks):
+                said.append(f"{names[id(d)]}'s @ramp {name} keeps {' '.join(got)}, not "
+                            f"{' '.join(k for k in ks if k not in got)} ({why})")
+    for line in said:
+        print(f"note: {doc.path}: {line}")
 
 
 def cmd_compose(a):
@@ -9228,8 +9275,11 @@ def compose(a, layers, dry=False, gone=None, vmap=None, notes=None, renamed=None
         target.grid = ["".join(n if o in blank else o for o, n in zip(was, now)) for was, now in zip(under, target.grid)]
     if fresh and getattr(a, "used_keys_only", False):  # keys that landed on the canvas; a cropped-away one goes
         left = set("".join(target.grid))
+        cut = [k for k in doc.palette if k not in left]
         doc.palette = {k: c for k, c in doc.palette.items() if k in left}
         doc.variants = {n: {k: c for k, c in over.items() if k in left} for n, over in doc.variants.items()}
+        for line in trim_ramps(doc, [k for k in cut if k not in doc.resolved()]):  # a ramp keeps the keys that stay
+            print(f"note: {doc.path.name}: {line} (--used-keys-only leaves out the keys the canvas doesn't draw)")
     if getattr(a, "crop_pivot", None):
         cuts += crop_pivot(doc, target, opath, osel, a.crop_pivot)
     undrawn = said_undrawn(opath, doc, target, owners) if fresh and not getattr(a, "used_keys_only", False) else None
@@ -10560,15 +10610,34 @@ def remove_keys(doc, keys, to=None, within=None):
 
     def erase(ks):  # recolor writes -o OUT, and --remove then edits OUT: the two act on one file
         return shlex.join(["pxart", "recolor", src, *(f"{k}=." for k in ks)] + (["-o", out] if doc.dest else []))
-    if to == ".":
+    if to == "." and doc.frames:
         fail("E_SELECT", f"--to '.': --to repaints with a key, and '.' isn't one (it's transparent); to erase "
              f"{''.join(keys)}'s pixels, then remove {'them' if len(keys) > 1 else 'it'}: {erase(keys)} && "
              + shlex.join(["pxart", "palette", *rest]), path=doc.path)
-    if to is not None and (to not in pal or to in keys):
+    if to == "." and not doc.frames:
+        pass  # after the scan: the files that draw them are where '.' would go
+    elif to is not None and (to not in pal or to in keys):
         fail("E_SELECT", f"--to {to!r}: " + (f"it is being removed" if to in keys else
                                               f"not a key of {doc.path}"), path=doc.path)
     imported = [k for k in keys if k not in doc.palette]
     owners = {k: key_owner(doc, k) for k in imported}
+    importers, keeps, scanned = {}, {}, []
+    mine = [k for k in keys if k in doc.palette and k not in doc.shared]  # one FILE imports too still resolves
+    if mine and (not doc.dest or pathlib.Path(doc.dest).resolve() == doc.path.resolve()):  # -o OUT: FILE stays
+        scanned = [str(doc.path.parent)] + ([within] if within else [])  # its folder, and --in DIR besides
+        importers, keeps = importer_uses(doc, mine, scanned)
+    shown = " and ".join(dict.fromkeys(x.rstrip("/") + "/" for x in scanned))
+    if importers and to is None:
+        each = "; ".join(f"{p} ({', '.join(f'{k}: {n} px' if n else f'{k}: in a variant or @ramp' for k, n in ks.items())})"
+                         for p, ks in list(importers.items())[:8]) + (
+            f"; and {len(importers) - 8} more (pxart palette {src}" + "".join(f" --in {w}" for w in [within] if w)
+            + " lists who uses each key)" if len(importers) > 8 else "")
+        fail("E_SELECT", f"--remove {''.join(keys)}: {len(importers)} .px file{'s' * (len(importers) > 1)} under "
+             f"{shown} that import{'s' * (len(importers) == 1)} {doc.path.name} still use{'s' * (len(importers) == 1)} "
+             f"{'them' if len(keys) > 1 else 'it'}: {each}; give --to "
+             "KEY to repaint them as KEY in those files first (--to . erases them there): "
+             + shlex.join(["pxart", "palette", src, "--remove", keys_arg(keys)] + (["--in", within] if within else []))
+             + " --to K", path=doc.path)
     uses = {}
     for f in doc.frames:
         for k in keys:
@@ -10600,12 +10669,23 @@ def remove_keys(doc, keys, to=None, within=None):
     if back:
         said.append(f"{' '.join(back)} now {'have' if len(back) > 1 else 'has'} the imported color"
                     f"{'s' * (len(back) > 1)} ({', '.join(f'{k} {fmt_color(doc.shared[k])}' for k in back)})")
-    if local and not doc.frames:
-        said.append(f"sprites that import {doc.path.name} and draw with {' '.join(local)} no longer can (check them)")
+    first = []  # the importers are written before FILE: if one write fails, FILE still has the keys they drew
+    if importers:
+        said += repaint_importers(importers, to, first)
+    if keeps:
+        said += keep_overrides(keeps, first)
+    if scanned and (not doc.frames or importers or keeps):
+        said.append(f"checked the .px files under {shown} that import {doc.path.name}"
+                    + ("" if within else " (--in DIR checks more)"))
+    if to is not None and local and not doc.frames and not uses and not importers:
+        said.append(f"--to {to} repainted nothing: " + (
+            f"the sprites import {doc.path.name}, which -o leaves as it is" if doc.dest and scanned == [] and mine
+            else f"no .px under {shown or doc.path.parent} that imports {doc.path.name} uses "
+                 f"{'them' if len(local) > 1 else 'it'}"))
     later = []
     if imported:
         said += import_removal(doc, owners, within, later)
-    return "; ".join(said + [write_doc(doc)] + later)
+    return "; ".join(said + first + [write_doc(doc)] + later)
 
 
 def order_keys(doc, keys):
@@ -10833,6 +10913,87 @@ def import_removal(doc, owners, within, later):
                        f"{', '.join(mine)}" if mine else ""))
         said += trimmed
         later.append(write_doc(pdoc))
+    return said
+
+
+def importer_uses(doc, keys, dirs):
+    """palette FILE --remove of FILE's own keys, over the .px files under `dirs` that import FILE (directly or
+    through another palette file): ({path: {key: px drawn}} for those that take a key from FILE, drawing it or listing
+    it in a variant or a @ramp, with no key line of their own: they would break once it goes;
+    {path: {(variant, key): color}} for those with their own key line whose variant color for it comes from FILE's
+    variant: it would fall back to their base color)."""
+    target, out, keep, seen = doc.path.resolve(), {}, {}, set()
+    for where in dirs:
+        if not os.path.isdir(where):
+            continue
+        for p in in_dirs([str(where)]):
+            real = pathlib.Path(p).resolve()
+            if real == target or real in seen:
+                continue
+            seen.add(real)
+            try:
+                d = parse(p, allow_empty=True) if _has_grid(p) else parse(p, palette_only=True)
+            except (OSError, PxError):
+                continue
+            if target not in import_chain(d):
+                continue
+            listed_ = {k for over in d.variants.values() for k in over} | {k for ks in d.ramps.values() for k in ks}
+            for k in keys:
+                if k in d.palette:
+                    for n, over in doc.variants.items():
+                        if k in over and k not in d.variants.get(n, {}) and d.shared_variants.get(n, {}).get(k) == over[k]:
+                            keep.setdefault(p, {})[(n, k)] = over[k]
+                    continue
+                owner = key_owner(d, k)
+                if owner is None or owner.resolve() != target:
+                    continue
+                n = sum(r.count(k) for f in d.frames for r in f.grid)
+                if n or k in listed_:
+                    out.setdefault(p, {})[k] = n
+    return out, keep
+
+
+def keep_overrides(keeps, later):
+    """The files importer_uses found with their own key line whose variant color came from the palette file: each
+    variant color becomes a line of their own, so they render as before. What it did; 'wrote' lines to `later`."""
+    said = []
+    for p, cs in keeps.items():
+        with reading(f"importer ({p})"):
+            d = parse(p, allow_empty=True) if _has_grid(p) else parse(p, palette_only=True)
+        for (n, k), c in cs.items():
+            d.variants.setdefault(n, {})[k] = c
+        said.append(f"{p} keeps its own " + ", ".join(f"{k} in {n} ({fmt_color(c)})" for (n, k), c in cs.items())
+                    + " as a line of its own")
+        later.append(write_doc(d))
+    return said
+
+
+def repaint_importers(importers, to, later):
+    """palette FILE --remove KEYS --to J, FILE's own keys: each file that imports FILE and uses KEYS (importer_uses)
+    gets their pixels repainted as J, and loses its variant lines and @ramp mentions of them (nothing defines them
+    now). What it did; each file's 'wrote' line goes to `later`."""
+    said = []
+    for p, ks in importers.items():
+        with reading(f"importer ({p})"):
+            d = parse(p, allow_empty=True) if _has_grid(p) else parse(p, palette_only=True)
+        moves = dict.fromkeys(ks, to)
+        for f in d.frames:
+            f.grid = ["".join(moves.get(c, c) for c in r) for r in f.grid]
+        dropped = []
+        for n, over in d.variants.items():
+            for k in ks:
+                if k in over:
+                    del over[k]
+                    for store in (d.lead, d.raw, d.at):
+                        store.pop(("vkey", n, k), None)
+                    dropped.append(f"{k} in @variant {n}")
+        trimmed = trim_ramps(d, list(ks))
+        drawn = [f"{n} px of {k}" for k, n in ks.items() if n]
+        said.append(f"{p}: " + "; ".join(([("erased " + ", ".join(drawn)) if to == "." else
+                                           ("repainted " + ", ".join(drawn) + f" as {to}")] if drawn else [])
+                                         + (["dropped its line for " + ", ".join(dropped)] if dropped else [])
+                                         + trimmed))
+        later.append(write_doc(d))
     return said
 
 
@@ -11272,8 +11433,8 @@ def indexed_data(entries, its, groups):
     for n, it in enumerate(its):
         w, h = it.frame.size
         fr = {"id": it.label, "w": w, "h": h}
-        if not it.doc.still(it.frame.group):  # a @still frame isn't shown for a time: no ms for a game to play it by
-            fr["ms"] = it.ms
+        if it.doc.animated(it.frame.group):  # a frame in no animation (@still, top-level) isn't shown for a time: no
+            fr["ms"] = it.ms                    # ms for a game to play it by, as --aseprite marks it "still"
         if it.doc.pivot(it.frame):
             fr["pivot"] = dict(zip("xy", it.doc.pivot(it.frame)))
         frames.append({**fr, "rows": list(it.frame.grid)})
