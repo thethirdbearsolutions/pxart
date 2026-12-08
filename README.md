@@ -401,7 +401,8 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   writes nothing). Every edit, the drawing commands and `new`, `frames`, `dup`, `anim-set` and `compose` too, takes `--dry-run`: it prints
   what the edit says and the diff it would make, then `(dry run; nothing written)`. There is no undo: keep sprites in
   git, or edit a copy with `-o`. Edits rewrite only the lines
-  that changed, keeping the file's blank lines and comments, and an edit that changes
+  that changed, keeping the file's blank lines and comments (`@anim` and `@still` lines go in one block above the
+  frames, and the first edit that moves one there names it in a note), and an edit that changes
   nothing says `no change` and leaves the file alone. `-o OUT` always writes the whole
   file: `flip hero.px:walk/0 -o out.px` is a copy of hero.px with that frame flipped, and
   an `OUT` in another directory gets its `@palette` lines re-pointed from there, so it

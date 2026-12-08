@@ -20,6 +20,12 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   again.** Colors at half alpha or more become opaque; fainter ones are erased and their keys removed, in the base and
   every variant. `check`'s see-through note now prints the command (PX-22).
 
+### Fixed
+
+- **An edit to a file whose `@anim` or `@still` lines sit beside their frames now says when it moves them up** into
+  the one block above the frames that pxart writes, so a diff with moved lines is no surprise. `--dry-run` says it
+  would (PX-25).
+
 ## 2026-12-07
 
 ### Fixed
