@@ -16,26 +16,27 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Added
 
-- **`check` now notes a sprite's own key that draws exactly like an imported key of another letter,** by day and in
-  every variant, such as a local `E` copying the shared palette's `M`. It is a note, not a failure, and it prints the
-  commands that recolor `E` or merge it into `M` (PX-82).
+- **`check` now notes a key of a sprite's own that has exactly the color of another key in the palette file it
+  imports (`@palette`),** in its base colors and every `@variant`, like your `E` matching the imported `M`: often a
+  typo. It's a note, and prints the commands to recolor `E` or repaint it as `M` (PX-82).
 
-- **`palette FILE --harden` fixes the soft, half-transparent edges an import left in a `.px`, without importing
+- **`palette FILE --harden` fixes the soft, half-transparent edges a PNG import left in a `.px`, without importing
   again.** Colors at half alpha or more become opaque; fainter ones are erased and their keys removed, in the base and
-  every variant. `check`'s see-through note now prints the command (PX-22).
+  every variant. `check`'s note on see-through pixels now prints the command (PX-22).
 
 ### Fixed
 
-- **`check` no longer calls a key that a `@ramp` names unused,** so a file from `compose -o` or `crop -o` that keeps
-  its sources' shading ramps checks clean, and the `palette --remove` the note prints no longer deletes a ramp (PX-84).
+- **`check` no longer calls a key unused when a `@ramp` line (a named set of keys, dark to light, for `shade`)
+  lists it,** so the undrawn shading keys `compose -o` and `crop -o` keep aren't flagged, and the `palette --remove`
+  it suggests no longer strips them from the ramp (PX-84).
 
-- **`check` and `anim-set` now say when an `ms=` is on a frame in no animation** (a top-level frame, or one in a
-  `@still` group), so nothing plays it, and print how to make it play: give the frame a group, or take off the
-  `@still` (PX-83).
+- **`check` and `anim-set` now tell you when a frame has a duration (`ms=`) that nothing plays,** because the frame
+  isn't in an animation: its name has no slash (`sign`, not `sign/0`), or its group is marked `@still` (icons). They
+  print the commands that make it play, such as renaming `sign` to `sign/0` (PX-83).
 
-- **An edit to a file whose `@anim` or `@still` lines sit beside their frames now says when it moves them up** into
-  the one block above the frames that pxart writes, so a diff with moved lines is no surprise. `--dry-run` says it
-  would (PX-25).
+- **When a command rewrites a `.px` file and moves your `@anim` or `@still` lines, it now says so.** pxart keeps
+  those lines together above the frames, so one you wrote beside its own frames moves up the first time a command such
+  as `palette --add` or `anim-set` edits the file. `--dry-run` says so too (PX-25).
 
 ## 2026-12-07
 
