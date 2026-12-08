@@ -57,3 +57,31 @@ def test_following_the_fix_clears_the_note(tmp_path, capsys):
     run(capsys, "anim-set", f"{p}:ui", "--no-still")
     _, out = run(capsys, "check", str(p))
     assert "in no animation" not in out
+
+
+def test_two_top_level_frames_are_offered_one_group_and_a_slip_can_be_cleared(tmp_path, capsys):
+    p = tmp_path / "n.px"
+    p.write_text("pxart 1\nk #000000\n\n@frame sign ms=250\nk\n@frame sign_on ms=250\nk\n")
+    _, out = run(capsys, "check", str(p))
+    assert f"pxart frames {p} --rename sign sign/0" in out and f"pxart frames {p} --rename sign_on sign/1" in out
+    assert f"if the ms is a slip: pxart anim-set {p}:sign_on ms=" in out
+    run(capsys, "frames", str(p), "--rename", "sign", "sign/0")
+    run(capsys, "frames", str(p), "--rename", "sign_on", "sign/1")
+    _, out = run(capsys, "check", str(p))
+    assert "in no animation" not in out  # the pair plays as sign
+
+
+def test_still_star_and_a_group_line_both_come_off_and_the_anim_set_note_names_the_right_line(tmp_path, capsys):
+    p = tmp_path / "s.px"
+    p.write_text("pxart 1\nk #000000\n@still *\n@still ui\n\n@frame ui/key ms=500\nk\n@frame t/0\nk\n")
+    _, out = run(capsys, "check", str(p))
+    assert f"pxart anim-set {p} --no-still then pxart anim-set {p}:ui --no-still" in out
+    _, out = run(capsys, "anim-set", f"{p}:t/0", "ms=90")
+    assert "note: t/0 is in no animation (@still *)" in out
+
+
+def test_timing_on_a_still_group_is_noted_by_check(tmp_path, capsys):
+    p = tmp_path / "g.px"
+    p.write_text("pxart 1\nk #000000\n@still ui\n@anim ui ms=150\n\n@frame ui/a\nk\n")
+    _, out = run(capsys, "check", str(p))
+    assert f"@anim ui sets timing, but @still ui keeps the group from playing; " in out

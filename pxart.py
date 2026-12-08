@@ -5328,6 +5328,10 @@ def cmd_check(a):
                     notes.append(f"frame {fid} shares its id with the group {fid}/ ({listed(kids, 3)}): {path}:{fid} "
                                  f"picks them all, {path}:{fid}/ the group alone, and no selector the frame alone; "
                                  f"to give the group its own name: {rename}")
+                for g, an in doc.anims.items():  # timing on a group kept still: unused (anim-set says so too)
+                    if g in doc.groups() and not doc.animated(g) and (an.get("ms") or an.get("direction")):
+                        notes.append(f"@anim {g} sets timing, but {still_of(doc, doc.groups()[g][0])} keeps the group "
+                                     f"from playing; {still_fix(doc, path, doc.groups()[g][0])}")
                 for f, fix in idle_ms(doc, path):
                     notes.append(f"frame {f.id} has ms={f.ms} but is in no animation, so nothing plays it (anim "
                                  f"skips it; export marks it still); {fix}")
@@ -9739,25 +9743,47 @@ def cmd_anim_set(a):
         for k, v in kw.items():
             setattr(f, k, v)
         if kw.get("ms") and not doc.animated(f.group):
-            print(f"note: {f.id} is in no animation{'' if not f.group else f' (@still {f.group})'}, so nothing "
-                  f"plays its ms; {still_fix(doc, doc.path, f)}")
+            held = still_of(doc, f)
+            print(f"note: {f.id} is in no animation{f' ({held})' if held else ''}, so nothing plays its ms; "
+                  f"{still_fix(doc, doc.path, f)}")
         line = next(text for anchor, _, text in doc.lines() if anchor == ("frame", f.id))
     print(f"{line}; " + (f"{said}; " if said else "") + write_doc(doc, out))
 
 
-def still_fix(doc, path, f):
-    """How a frame in no animation (top-level, or in a @still group) gets played: for check and anim-set."""
+def still_fix(doc, path, f, new_id=None):
+    """How a frame in no animation (top-level, or in a @still group) gets played, for check and anim-set: each command
+    it takes, in order. new_id: the id a top-level frame takes in a group (sign -> sign/0; its partner sign_on ->
+    sign/1)."""
+    steps = []
+    if "*" in doc.stills:  # '@still *' holds every frame, grouped or not
+        steps.append(shlex.join(["pxart", "anim-set", str(path), "--no-still"]))
+    if f.group and f.group in doc.stills:
+        steps.append(shlex.join(["pxart", "anim-set", f"{path}:{f.group}", "--no-still"]))
     if not f.group:
-        return ("to animate it, give it a group with its other frames: "
-                + shlex.join(["pxart", "frames", str(path), "--rename", f.id, f"{f.id}/0"]))
-    return ("to animate its group, take the @still off: "
-            + shlex.join(["pxart", "anim-set", str(path) if "*" in doc.stills else f"{path}:{f.group}", "--no-still"]))
+        steps.append(shlex.join(["pxart", "frames", str(path), "--rename", f.id, new_id or f"{f.id}/0"]))
+    return ("to animate it, give it a group with its other frames: " if not f.group else
+            "to animate its group, take the @still off: ") + " then ".join(steps)
+
+
+def still_of(doc, f):
+    """'@still ui' or '@still *': the line that keeps f's group from playing (a top-level frame: none)."""
+    return f"@still {f.group}" if f.group and f.group in doc.stills else "@still *" if "*" in doc.stills else ""
 
 
 def idle_ms(doc, path):
     """check: [(frame, how to make it play)] for each frame with an ms= of its own that is in no animation (a
-    top-level frame, or one in a @still group): the ms is kept but nothing plays it (PX-83)."""
-    return [(f, still_fix(doc, path, f)) for f in doc.frames if f.ms and not doc.animated(f.group)]
+    top-level frame, or one in a @still group): the ms is kept but nothing plays it (PX-83). Several top-level ones
+    are offered one group, the first's (sign/0, sign/1), so a blinking pair plays together."""
+    idle = [f for f in doc.frames if f.ms and not doc.animated(f.group)]
+    top = [f for f in idle if not f.group]
+    out = []
+    for f in idle:
+        new = f"{top[0].id}/{top.index(f)}" if not f.group else None
+        fix = still_fix(doc, path, f, new)
+        if len(top) > 1 and not f.group:
+            fix += f" (the {len(top)} top-level frames with an ms as {top[0].id}/0..{len(top) - 1})"
+        out.append((f, fix + "; if the ms is a slip: " + shlex.join(["pxart", "anim-set", f"{path}:{f.id}", "ms="])))
+    return out
 
 
 def set_still(doc, sel, still, no_still):
