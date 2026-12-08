@@ -23849,8 +23849,9 @@ def test_help_all_does_not_grow(capsys):
     # 78039 with EDITING saying an edit names the @anim/@still lines it moves above the frames (PX-25), in a line.
     # 78112 with check's note on a key that draws as an imported key of another letter (PX-82), in a line.
     # 78209 with check's note on an ms= in no animation (PX-83), in two lines.
+    # 78272 with compose's note that check's unused keys skip a @ramp's (PX-84), in a line.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78209
+    assert len(capsys.readouterr().out.encode()) <= 78272
 
 
 def test_help_says_each_shared_rule_once():
