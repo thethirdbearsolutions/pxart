@@ -33,3 +33,23 @@ def test_imported_ramp_keys_arent_unused(tmp_path, capsys):
 def test_no_ramp_still_gets_the_note(tmp_path, capsys):
     _, out = check(tmp_path, capsys, "pxart 1\nf #102010\nF #204020\n\nF\n")
     assert "unused keys f" in out
+
+
+def test_a_local_ramp_of_the_same_name_hides_the_imported_ones_keys(tmp_path, capsys):
+    (tmp_path / "pal.px").write_text("pxart 1\nf #102010\nF #204020\ng #40a040\n@ramp leaf f F g\n")
+    _, out = check(tmp_path, capsys, "pxart 1\n@palette pal.px\ng #50b050\nc #000000\nC #111111\n@ramp leaf c C\n\nfF\n")
+    assert "unused keys g " in out  # pal.px's leaf isn't this file's leaf: its g isn't a ramp key here
+
+
+def test_compose_then_check_flags_only_the_stray_key(tmp_path, capsys):
+    (tmp_path / "tree.px").write_text("pxart 1\nf #102010\nF #204020\ng #40a040\nz #ff00ff\n@ramp leaf f F g\n\nfF\n")
+    out = tmp_path / "scene.px"
+    for args in (["compose", "-o", str(out), f"{tmp_path / 'tree.px'}@0,0", "--size", "2x1"], ["check", str(out)]):
+        capsys.readouterr()
+        try:
+            assert pxart.main(args) in (0, None)
+        except SystemExit as e:
+            assert e.code in (0, None)
+    got = capsys.readouterr().out
+    assert f"unused keys gz (no frame draws with them: 'pxart palette {out} --remove g,z'" not in got
+    assert f"'pxart palette {out} --remove z'" in got and "@ramp leaf" in out.read_text()

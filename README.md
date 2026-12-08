@@ -260,7 +260,7 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   lists every piece the map needs (exiting 1 when one is missing). Edit `island.map` and run it
   again; `isle.map`'s first line says how, and autotile won't take it as IN.
 - **Checking:** `check` (format errors, size, off-palette colors, color budget, unused
-  keys; an empty `.px` is a warning, which `--strict` fails; a `@variant base` fails as `E_BAD_ID`, since `base` is
+  keys (not those a `@ramp` names: its shading tones); an empty `.px` is a warning, which `--strict` fails; a `@variant base` fails as `E_BAD_ID`, since `base` is
   the base palette's name (`%base`, `--variant base`) and its colors never draw; `.map` tilemaps too; `check crossover/` checks every `.px` and `.map` under it;
   notes Cyrillic/Greek/fullwidth letters posing as ASCII, a sprite's own keys that draw one color in the base and
   every variant (`k o #1b1420`) or as an imported key of another letter (`E as M`), maybe a slip though stand-in keys

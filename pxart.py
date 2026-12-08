@@ -5385,7 +5385,7 @@ def cmd_check(a):
                         notes.append(f"{msg} (check --strict fails on it)")
                 used = set("".join(r for f in doc.frames for r in f.grid))
                 blank = doc.blanks()
-                ramped = {k for ks in list(doc.shared_ramps.values()) + list(doc.ramps.values()) for k in ks}
+                ramped = {k for ks in doc.all_ramps().values() for k in ks}  # a local ramp hides its import's
                 unused = [k for k in doc.palette if k not in used and k not in blank and k not in ramped]  # a @ramp's
                 #         undrawn keys are its shading tones, kept on purpose (PX-84), and --remove would trim the ramp
                 if unused:
