@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-08
+
+### Added
+
+- **`palette FILE --harden` fixes the soft, half-transparent edges an import left in a `.px`, without importing
+  again.** Colors at half alpha or more become opaque; fainter ones are erased and their keys removed, in the base and
+  every variant. `check`'s see-through note now prints the command (PX-22).
+
 ## 2026-12-07
 
 ### Fixed

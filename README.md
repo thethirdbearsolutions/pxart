@@ -385,7 +385,9 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   brightened, by Rec. 709 luma (hue kept), unless `--lift-darks`; `--hoist l,g`
   moves a sprite's own keys into the palette file it imports; `--import pal.px` adds a
   `@palette pal.px` line to a sprite and drops its key lines pal.px has in the same colors, so it
-  renders as before; `--order o,t,k` puts those key lines first, comments and all; `--remove k,n` takes out keys
+  renders as before; `--order o,t,k` puts those key lines first, comments and all; `--harden` makes the see-through
+  colors on FILE's own lines opaque (alpha 128 and up) or clear (a key then drawing nothing is erased and removed), as
+  `from-png --hard-edges` does to a PNG, and `check`'s see-through note prints it; `--remove k,n` takes out keys
   no frame draws with (`--to j` repaints their pixels as j first; an imported key then goes from
   its palette file only when no other `.px` under the directory holding both, or `--in DIR`, uses
   it; on a palette file, a key sprites under its directory, and `--in DIR`, still use is refused
