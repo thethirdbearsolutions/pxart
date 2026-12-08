@@ -26,6 +26,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
+- **`check` and `anim-set` now say when an `ms=` is on a frame in no animation** (a top-level frame, or one in a
+  `@still` group), so nothing plays it, and print how to make it play: give the frame a group, or take off the
+  `@still` (PX-83).
+
 - **An edit to a file whose `@anim` or `@still` lines sit beside their frames now says when it moves them up** into
   the one block above the frames that pxart writes, so a diff with moved lines is no surprise. `--dry-run` says it
   would (PX-25).
