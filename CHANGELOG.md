@@ -16,6 +16,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Added
 
+- **`check` now notes a sprite's own key that draws exactly like an imported key of another letter,** by day and in
+  every variant, such as a local `E` copying the shared palette's `M`. It is a note, not a failure, and it prints the
+  commands that recolor `E` or merge it into `M` (PX-82).
+
 - **`palette FILE --harden` fixes the soft, half-transparent edges an import left in a `.px`, without importing
   again.** Colors at half alpha or more become opaque; fainter ones are erased and their keys removed, in the base and
   every variant. `check`'s see-through note now prints the command (PX-22).
