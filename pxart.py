@@ -302,7 +302,8 @@ CHECKING
       share a size. anim prints a group's vertical
       travel and headroom when its bottom edge (alpha 128+) moves.
       Non-ASCII chars that look like ASCII (Cyrillic/Greek 'а е о р с х у', fullwidth 'ｋ') get
-      a note: line, row, column and the letter they pass for. So do a sprite's own keys that
+      a note: line, row, column and the letter they pass for. So does an ms= on a frame in no
+      animation (top-level or @still), with how to make it play. So do a sprite's own keys that
       draw one color in the base and every variant ('k o #1b1420'), or one that draws as an
       imported key of another letter ('E as M'): maybe a slip.
   stats FILE|DIR... [--colors] [--at x,y] [--exclude GLOB] [--variant V]
@@ -5337,6 +5338,13 @@ def cmd_check(a):
                     notes.append(f"frame {fid} shares its id with the group {fid}/ ({listed(kids, 3)}): {path}:{fid} "
                                  f"picks them all, {path}:{fid}/ the group alone, and no selector the frame alone; "
                                  f"to give the group its own name: {rename}")
+                for g, an in doc.anims.items():  # timing on a group kept still: unused (anim-set says so too)
+                    if g in doc.groups() and not doc.animated(g) and any(an.get(k) for k in ("ms", "direction", "repeat")):
+                        notes.append(f"@anim {g} sets timing, but {still_of(doc, doc.groups()[g][0])} keeps the group "
+                                     f"from playing; {still_fix(doc, path, doc.groups()[g][0])}")
+                for f, fix in idle_ms(doc, path):
+                    notes.append(f"frame {f.id} has ms={f.ms} but is in no animation, so nothing plays it (anim "
+                                 f"skips it; export marks it still); {fix}")
                 bad_base = base_variant_said(doc, path)
                 for g, fs in doc.groups().items():
                     if doc.animated(g) and len({f.size for f in fs}) > 1:
@@ -9728,6 +9736,9 @@ def cmd_anim_set(a):
         if not anim:
             place_anim(doc, sel)
         anim.update(kw)
+        if not doc.animated(sel) and not said and set(kw) & {"ms", "direction", "repeat"}:  # timing kept, unused
+            #                                                                         (a pivot a still frame does use)
+            print(f"note: {sel} is @still, so nothing plays this timing; {still_fix(doc, doc.path, groups[sel][0])}")
         line = next(text for anchor, _, text in doc.lines() if anchor == ("anim", sel))
         for k in ("ms", "pivot"):
             for f in groups[sel] if kw.get(k) else []:
@@ -9744,8 +9755,80 @@ def cmd_anim_set(a):
                  f"to its animation: anim-set {doc.path}:{f.group or 'GROUP'} ...", path=doc.path)
         for k, v in kw.items():
             setattr(f, k, v)
+        if kw.get("ms") and not doc.animated(f.group):
+            held = still_of(doc, f)
+            print(f"note: {f.id} is in no animation{f' ({held})' if held else ''}, so nothing plays its ms; "
+                  f"{still_fix(doc, doc.path, f)}")
         line = next(text for anchor, _, text in doc.lines() if anchor == ("frame", f.id))
     print(f"{line}; " + (f"{said}; " if said else "") + write_doc(doc, out))
+
+
+def still_fix(doc, path, f, new_id=None):
+    """How a frame in no animation (top-level, or in a @still group) gets played, for check and anim-set: each command
+    it takes, in order. new_id: the id a top-level frame takes in a group (idle_ms: a free group, so no rename lands
+    on one that exists). A top-level id that is a group's path too first frees it, as check's id-clash note does,
+    since frames --rename of that id moves the group as well."""
+    steps = []
+    if "*" in doc.stills:  # '@still *' holds every frame, grouped or not
+        steps.append(shlex.join(["pxart", "anim-set", str(path), "--no-still"]))
+    if f.group and f.group in doc.stills:
+        steps.append(shlex.join(["pxart", "anim-set", f"{path}:{f.group}", "--no-still"]))
+    if not f.group:
+        clash = next((c for c in id_clashes(doc) if c[0] == f.id), None)
+        if clash:
+            steps.append(shlex.join(["pxart", "frames", str(path), "--rename", f"{f.id}/", f"{clash[2]}/"]))
+        steps.append(shlex.join(["pxart", "frames", str(path), "--rename", f.id, new_id or free_group(
+            doc, f.id, [f.id], [clash[2]] if clash else []) + "/0"]))
+    return ("to animate it, give it a group with its other frames: " if not f.group else
+            "to animate its group, take the @still off: ") + " then ".join(steps)
+
+
+def free_group(doc, base, mine=(), more=()):
+    """A group path for top-level frames to move into that no other frame or group has: base when free, else
+    base-anim, base-anim2, ... mine: the ids moving (their own names don't count); more: names taken besides."""
+    taken = {i.rsplit("/", n)[0] for f in doc.frames if f.id and f.id not in mine for i in [f.id]
+             for n in range(i.count("/") + 1)} | {g for f in doc.frames if f.id in mine and f.group
+                                                  for g in [f.group]} | set(more)
+    taken |= {f.id for f in doc.frames if f.id in mine and any(x.id.startswith(f.id + "/") for x in doc.frames)}
+    if base not in taken:
+        return base
+    new, n = f"{base}-anim", 2
+    while new in taken:
+        new, n = f"{base}-anim{n}", n + 1
+    return new
+
+
+def still_of(doc, f):
+    """'@still ui' or '@still *': the line that keeps f's group from playing (a top-level frame: none)."""
+    return f"@still {f.group}" if f.group and f.group in doc.stills else "@still *" if "*" in doc.stills else ""
+
+
+def idle_ms(doc, path):
+    """check: [(frame, how to make it play)] for each frame with an ms= of its own that is in no animation (a
+    top-level frame, or one in a @still group): the ms is kept but nothing plays it (PX-83). Top-level frames whose
+    ids share a start (sign, sign_on) are offered one free group, sign-anim/0 and sign-anim/1, so the pair plays
+    together and the renames work in any order; another (tree) gets a group of its own."""
+    idle = [f for f in doc.frames if f.ms and not doc.animated(f.group)]
+    top = [f for f in idle if not f.group]
+    heads = {}
+    for f in top:  # each to the first one its id starts with
+        head = next((h for h in heads if f.id.startswith(h)), f.id)
+        heads.setdefault(head, []).append(f)
+    out = []
+    for f in idle:
+        fix = still_fix(doc, path, f)
+        if not f.group:
+            head = next(h for h, fs in heads.items() if f in fs)
+            mates = heads[head]
+            moving = [m.id for m in mates]
+            freed = [c[2] for c in id_clashes(doc) if c[0] in moving]  # a clash's rename takes its own new name
+            g = free_group(doc, head, moving, freed) if len(mates) == 1 else \
+                free_group(doc, head + "-anim", moving, freed)
+            fix = still_fix(doc, path, f, f"{g}/{mates.index(f)}")
+            if len(mates) > 1:
+                fix += f" (with {', '.join(m.id for m in mates if m is not f)}: one animation, {g})"
+        out.append((f, fix + "; if the ms is a slip: " + shlex.join(["pxart", "anim-set", f"{path}:{f.id}", "ms="])))
+    return out
 
 
 def set_still(doc, sel, still, no_still):
