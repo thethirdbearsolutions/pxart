@@ -49,3 +49,20 @@ def test_following_the_merge_clears_the_note(tmp_path, capsys):
     capsys.readouterr()
     _, out = check(tmp_path, capsys, (tmp_path / "s.px").read_text())
     assert "different imported key" not in out
+
+
+def test_an_override_in_another_color_that_copies_a_different_imported_key_is_noted(tmp_path, capsys):
+    # local k over the import's k (#000000), drawn as the import's M: the override note alone wouldn't name M
+    _, out = check(tmp_path, capsys, "pxart 1\n@palette shared.px\nk #c8ccd8\n@variant night\nk #8890a0\n\nkM\n")
+    assert "local keys override @palette colors: k" in out and "k as M #c8ccd8" in out
+
+
+def test_odd_keys_get_runnable_fixes_and_only_the_first_gets_commands(tmp_path, capsys):
+    s = str(tmp_path / "s.px")
+    _, out = check(tmp_path, capsys, "pxart 1\n@palette shared.px\n= #c8ccd8\n@variant night\n= #8890a0\n\nk=M\n")
+    assert "For =: to merge = into M:" in out and "recolor" not in out  # recolor can't name '='
+    _, out = check(tmp_path, capsys, "pxart 1\n@palette shared.px\n- #c8ccd8\n@variant night\n- #8890a0\n\nk-M\n")
+    assert f"pxart recolor {s} -- '-=#rrggbb'" in out
+    _, out = check(tmp_path, capsys, "pxart 1\n@palette shared.px\nE #c8ccd8\nZ #c8ccd8\n@variant night\nE #8890a0\n"
+                   "Z #8890a0\n\nkEZM\n")
+    assert "E as M #c8ccd8; Z as M #c8ccd8" in out and "For E:" in out and "For Z:" not in out
