@@ -1727,8 +1727,10 @@ class Doc:
                 continue
             new = sum(1 for b in order[:i] if b not in group)
             had = sum(1 for b in rest if self.at[b] < self.at[a])
-            if new != had:
-                out.append(a)
+            other = [b for b in group if b[0] != a[0]]  # every @anim is written before every @still: a @still the
+            if new != had or (sum(1 for b in other if order.index(b) < i)  # file had above an @anim is moved too (a
+                              != sum(1 for b in other if self.at[b] < self.at[a])):  # command's own reorder of its
+                out.append(a)                                                      # @anim lines isn't this)
         return [f"@{a[0]} {a[1]}" for a in sorted(out, key=lambda a: self.at[a])]
 
     def text(self):
@@ -3173,7 +3175,7 @@ def write_doc(doc, path=None):
         pass
     if had == text:
         return f"no change: {path}"
-    moved = doc.moved_groups() if doc.path and had is not None or doc.dest else []
+    moved = doc.moved_groups()  # -o into a new file too: its layout is FILE's, moved
     if moved:  # one block of @anim lines above the frames is the layout pxart writes (PX-25): say it moved them
         print(f"note: {'would move' if DRY['run'] else 'moved'} {listed(moved, 3)} in {path.name} above the frames, "
               "where pxart writes every @anim and @still line, in one block")

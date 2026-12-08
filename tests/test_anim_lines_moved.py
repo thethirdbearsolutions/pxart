@@ -65,3 +65,17 @@ def test_an_edit_that_changes_no_line_still_says_it_moved_them(tmp_path, capsys)
     code, out = run(capsys, "palette", str(p), "--add", "k=#000000")  # the rewrite is the move alone: said so
     assert code == 0 and out.startswith("note: moved @anim a, @still ui in w.px above the frames")
     assert "k is already #000000; unchanged; wrote" in out
+
+
+def test_a_still_line_above_an_anim_line_that_swaps_is_said(tmp_path, capsys):
+    p = tmp_path / "r.px"
+    p.write_text("pxart 1\nk #000000\n\n@still ui\n@anim a ms=200\n\n@frame a/0\nk\n@frame ui/0\nk\n")
+    code, out = run(capsys, "palette", str(p), "--add", "q=#ffffff")
+    assert code == 0 and "note: moved @still ui, @anim a in r.px above the frames" in out
+
+
+def test_o_into_a_new_file_says_it_too(tmp_path, capsys):
+    p = tmp_path / "w.px"
+    p.write_text(SPREAD)
+    code, out = run(capsys, "flip", f"{p}:a/0", "-o", str(tmp_path / "new.px"))
+    assert code == 0 and "note: moved @anim a, @still ui in new.px above the frames" in out and p.read_text() == SPREAD
