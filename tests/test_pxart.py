@@ -23844,8 +23844,9 @@ def test_help_all_does_not_grow(capsys):
     # that import it (PX-79), in four lines in place of two.
     # 77365 with export's --indexed line, which frames get no "ms" (PX-81), in one line.
     # 77396 with a new compose/crop OUT carrying its layers' @ramp lines (PX-80), in a clause.
+    # 77469 with check's note on a key that draws as an imported key of another letter (PX-82), in a line.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 77396
+    assert len(capsys.readouterr().out.encode()) <= 77469
 
 
 def test_help_says_each_shared_rule_once():

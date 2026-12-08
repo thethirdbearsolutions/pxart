@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-08
+
+### Added
+
+- **`check` now notes a sprite's own key that draws exactly like an imported key of another letter,** by day and in
+  every variant, such as a local `E` copying the shared palette's `M`. It is a note, not a failure, and it prints the
+  commands that recolor `E` or merge it into `M` (PX-82).
+
 ## 2026-12-07
 
 ### Fixed

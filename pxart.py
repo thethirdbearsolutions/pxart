@@ -303,7 +303,8 @@ CHECKING
       travel and headroom when its bottom edge (alpha 128+) moves.
       Non-ASCII chars that look like ASCII (Cyrillic/Greek 'а е о р с х у', fullwidth 'ｋ') get
       a note: line, row, column and the letter they pass for. So do a sprite's own keys that
-      draw one color in the base and every variant ('k o #1b1420'): maybe a slip.
+      draw one color in the base and every variant ('k o #1b1420'), or one that draws as an
+      imported key of another letter ('E as M'): maybe a slip.
   stats FILE|DIR... [--colors] [--at x,y] [--exclude GLOB] [--variant V]
       Size, bbox ('x 1..22, y 0..20': ends included), colors (a directory, palette files and
       --exclude as for sheet).
@@ -5276,6 +5277,14 @@ def cmd_check(a):
                         f"{' '.join(ks)} {fmt_color(doc.palette[ks[0]])}" for ks in twins)
                         + " (one may be a slip; stand-in keys a game tells apart by letter can share one)"
                         + twin_fixes(path, twins[0]))
+                cousins = imported_twins(doc)
+                if cousins:
+                    k0, (j0, *_) = cousins[0]
+                    notes.append("local keys draw the same as a different imported key in the base and every "
+                                 "variant: " + "; ".join(f"{k} as {' '.join(js)} {fmt_color(doc.palette[k])}"
+                                                         for k, js in cousins)
+                                 + " (one may be a slip; stand-in keys a game tells apart by letter can share one)"
+                                 + twin_fixes(path, [j0, k0], tell=k0 != "=", only=k0))
                 for k, c in doc.slots().items():
                     twice = [fmt_color(x) for x in dict.fromkeys(c) if c.count(x) > 1]
                     if twice:
@@ -10761,15 +10770,17 @@ def import_palette(doc, pal):
     return "; ".join(said + [write_doc(doc)])
 
 
-def twin_fixes(path, ks):
+def twin_fixes(path, ks, tell=True, only=None):
     """The commands for the first group of shared_colors: the recolor that gives one key a color of its own (a key
-    recolor can name: not '=', and '-' after --), and the palette --remove --to that merges one into another."""
-    k = next((k for k in ks[1:] + ks[:1] if k != "="), None)
+    recolor can name: not '=', and '-' after --), and the palette --remove --to that merges one into another. With
+    `only` (imported_twins: ks[0] imported, ks[1] FILE's own), only ks[1] can be recolored or merged away."""
+    k = only if only is not None and tell else None if only is not None else \
+        next((k for k in ks[1:] + ks[:1] if k != "="), None)
     tell = (f"to give {k} its own color: " + shlex.join(["pxart", "recolor", path] + (["--"] if k == "-" else [])
                                                        + [k + "=#rrggbb"]) + " (and --variant V for a variant's line); ") \
         if k else ""
     merge = shlex.join(["pxart", "palette", path, "--remove", ks[1], "--to", ks[0]])
-    return f". For {' '.join(ks)}: {tell}to merge {ks[1]} into {ks[0]}: {merge}"
+    return f". For {ks[1] if only is not None else ' '.join(ks)}: {tell}to merge {ks[1]} into {ks[0]}: {merge}"
 
 
 def shared_colors(doc):
@@ -10781,6 +10792,23 @@ def shared_colors(doc):
     for k in doc.palette:  # every fully transparent color draws nothing: one color
         groups.setdefault(tuple(CLEAR if not choices(p[k])[0][3] else p[k] for p in pals), []).append(k)
     return [ks for ks in groups.values() if len(ks) > 1]
+
+
+def imported_twins(doc):
+    """check: [(local key, the imported keys it draws the same as)] for each of this file's own keys (not one of its
+    import's letters, which 'repeat @palette colors' covers) that matches a different imported key's color in the base
+    and every variant: E #c8ccd8 beside the import's M #c8ccd8, a key that may have been meant as M. Keys that draw
+    nothing are left out."""
+    names = variant_names(doc)
+    pals = [doc.resolved()] + [doc.resolved(n) for n in names]
+
+    def look(k):
+        return tuple(CLEAR if not choices(p[k])[0][3] else p[k] for p in pals)
+    theirs = {}
+    for j in doc.shared:
+        if j not in doc.palette and j != "." and any(x[3] for x in look(j)):
+            theirs.setdefault(look(j), []).append(j)
+    return [(k, theirs[look(k)]) for k in doc.palette if k not in doc.shared and look(k) in theirs]
 
 
 def redundant(doc, k):
