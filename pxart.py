@@ -302,7 +302,8 @@ CHECKING
       share a size. anim prints a group's vertical
       travel and headroom when its bottom edge (alpha 128+) moves.
       Non-ASCII chars that look like ASCII (Cyrillic/Greek 'а е о р с х у', fullwidth 'ｋ') get
-      a note: line, row, column and the letter they pass for. So do a sprite's own keys that
+      a note: line, row, column and the letter they pass for. So does an ms= on a frame in no
+      animation (top-level or @still), with how to make it play. So do a sprite's own keys that
       draw one color in the base and every variant ('k o #1b1420'): maybe a slip.
   stats FILE|DIR... [--colors] [--at x,y] [--exclude GLOB] [--variant V]
       Size, bbox ('x 1..22, y 0..20': ends included), colors (a directory, palette files and
@@ -5327,6 +5328,9 @@ def cmd_check(a):
                     notes.append(f"frame {fid} shares its id with the group {fid}/ ({listed(kids, 3)}): {path}:{fid} "
                                  f"picks them all, {path}:{fid}/ the group alone, and no selector the frame alone; "
                                  f"to give the group its own name: {rename}")
+                for f, fix in idle_ms(doc, path):
+                    notes.append(f"frame {f.id} has ms={f.ms} but is in no animation, so nothing plays it (anim "
+                                 f"skips it; export marks it still); {fix}")
                 bad_base = base_variant_said(doc, path)
                 for g, fs in doc.groups().items():
                     if doc.animated(g) and len({f.size for f in fs}) > 1:
@@ -9716,6 +9720,8 @@ def cmd_anim_set(a):
         if not anim:
             place_anim(doc, sel)
         anim.update(kw)
+        if not doc.animated(sel) and not said:  # timing for a group marked @still: kept, unused
+            print(f"note: {sel} is @still, so nothing plays this timing; {still_fix(doc, doc.path, groups[sel][0])}")
         line = next(text for anchor, _, text in doc.lines() if anchor == ("anim", sel))
         for k in ("ms", "pivot"):
             for f in groups[sel] if kw.get(k) else []:
@@ -9732,8 +9738,26 @@ def cmd_anim_set(a):
                  f"to its animation: anim-set {doc.path}:{f.group or 'GROUP'} ...", path=doc.path)
         for k, v in kw.items():
             setattr(f, k, v)
+        if kw.get("ms") and not doc.animated(f.group):
+            print(f"note: {f.id} is in no animation{'' if not f.group else f' (@still {f.group})'}, so nothing "
+                  f"plays its ms; {still_fix(doc, doc.path, f)}")
         line = next(text for anchor, _, text in doc.lines() if anchor == ("frame", f.id))
     print(f"{line}; " + (f"{said}; " if said else "") + write_doc(doc, out))
+
+
+def still_fix(doc, path, f):
+    """How a frame in no animation (top-level, or in a @still group) gets played: for check and anim-set."""
+    if not f.group:
+        return ("to animate it, give it a group with its other frames: "
+                + shlex.join(["pxart", "frames", str(path), "--rename", f.id, f"{f.id}/0"]))
+    return ("to animate its group, take the @still off: "
+            + shlex.join(["pxart", "anim-set", str(path) if "*" in doc.stills else f"{path}:{f.group}", "--no-still"]))
+
+
+def idle_ms(doc, path):
+    """check: [(frame, how to make it play)] for each frame with an ms= of its own that is in no animation (a
+    top-level frame, or one in a @still group): the ms is kept but nothing plays it (PX-83)."""
+    return [(f, still_fix(doc, path, f)) for f in doc.frames if f.ms and not doc.animated(f.group)]
 
 
 def set_still(doc, sel, still, no_still):
