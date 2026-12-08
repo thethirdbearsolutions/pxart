@@ -391,7 +391,8 @@ EDITING (writes .px; -o defaults to editing the input in place)
   lines re-pointed from there ('@palette ../pal.px' in -o art/x.px), so it imports the
   same palette file. Edits rewrite only what changed: other lines keep their spelling and
   the blank lines and comments above them, and new frames get the file's spacing between
-  @frame blocks. An edit changing nothing (set to the same key, flip of a symmetric frame) prints
+  @frame blocks; @anim and @still lines go in one block above the frames, and an edit that
+  moves one there says so. An edit changing nothing (set to the same key, flip of a symmetric frame) prints
   "no change: FILE" and writes nothing; one that edits several frames names them.
   --dry-run (any edit) prints its diff and writes nothing. There's no undo: use git.
   Coordinates (x,y, --region, --at) need FILE:SEL on a file of several frames, saying which
@@ -1706,6 +1707,25 @@ class Doc:
                 yield ("row", f.id, j), int(self.implicit and j == 0), row
         for i, e in enumerate(self.extensions):
             yield ("ext", i), int(i == 0), e
+
+    def moved_groups(self):
+        """The @anim and @still lines text() writes somewhere else than the file had them: text() writes them as one
+        block above the frames, so one that sat beside its group's frames (or anywhere else) moves there. Each as its
+        line's start, '@anim walk/down', in the file's order. Only lines the file had, against the lines that stay."""
+        order = [a for a, _, _ in self.lines() if a in self.at]
+        group = {a for a in order if a[0] in ("anim", "still")}
+        if not group:
+            return []
+        rest = [a for a in order if a not in group]
+        out = []
+        for i, a in enumerate(order):
+            if a not in group:
+                continue
+            new = sum(1 for b in order[:i] if b not in group)
+            had = sum(1 for b in rest if self.at[b] < self.at[a])
+            if new != had:
+                out.append(a)
+        return [f"@{a[0]} {a[1]}" for a in sorted(out, key=lambda a: self.at[a])]
 
     def text(self):
         """The file. Lines the file already had keep their spelling and the blank lines and comments
@@ -3149,6 +3169,10 @@ def write_doc(doc, path=None):
         pass
     if had == text:
         return f"no change: {path}"
+    moved = doc.moved_groups() if doc.path and had is not None or doc.dest else []
+    if moved:  # one block of @anim lines above the frames is the layout pxart writes (PX-25): say it moved them
+        print(f"note: {'would move' if DRY['run'] else 'moved'} {listed(moved, 3)} above the frames, where pxart "
+              "writes every @anim and @still line, in one block")
     if DRY["run"]:  # a new OUT (palette -o) is shown against the FILE it copies
         base, name = (had, path) if had is not None or not doc.path or not doc.path.exists() else \
             (doc.path.read_text(), doc.path)
