@@ -3175,8 +3175,8 @@ def write_doc(doc, path=None):
         return f"no change: {path}"
     moved = doc.moved_groups() if doc.path and had is not None or doc.dest else []
     if moved:  # one block of @anim lines above the frames is the layout pxart writes (PX-25): say it moved them
-        print(f"note: {'would move' if DRY['run'] else 'moved'} {listed(moved, 3)} above the frames, where pxart "
-              "writes every @anim and @still line, in one block")
+        print(f"note: {'would move' if DRY['run'] else 'moved'} {listed(moved, 3)} in {path.name} above the frames, "
+              "where pxart writes every @anim and @still line, in one block")
     if DRY["run"]:  # a new OUT (palette -o) is shown against the FILE it copies
         base, name = (had, path) if had is not None or not doc.path or not doc.path.exists() else \
             (doc.path.read_text(), doc.path)
