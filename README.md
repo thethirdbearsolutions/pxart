@@ -386,7 +386,9 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   brightened, by Rec. 709 luma (hue kept), unless `--lift-darks`; `--hoist l,g`
   moves a sprite's own keys into the palette file it imports; `--import pal.px` adds a
   `@palette pal.px` line to a sprite and drops its key lines pal.px has in the same colors, so it
-  renders as before; `--order o,t,k` puts those key lines first, comments and all; `--remove k,n` takes out keys
+  renders as before; `--order o,t,k` puts those key lines first, comments and all; `--harden` makes the see-through
+  colors on FILE's own lines opaque (alpha 128 and up) or clear (a key then drawing nothing is erased and removed), as
+  `from-png --hard-edges` does to a PNG, and `check`'s see-through note prints it; `--remove k,n` takes out keys
   no frame draws with (`--to j` repaints their pixels as j first; an imported key then goes from
   its palette file only when no other `.px` under the directory holding both, or `--in DIR`, uses
   it; on a palette file, a key sprites under its directory, and `--in DIR`, still use is refused
@@ -400,7 +402,8 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   writes nothing). Every edit, the drawing commands and `new`, `frames`, `dup`, `anim-set` and `compose` too, takes `--dry-run`: it prints
   what the edit says and the diff it would make, then `(dry run; nothing written)`. There is no undo: keep sprites in
   git, or edit a copy with `-o`. Edits rewrite only the lines
-  that changed, keeping the file's blank lines and comments, and an edit that changes
+  that changed, keeping the file's blank lines and comments (`@anim` and `@still` lines go in one block above the
+  frames, and the first edit that moves one there names it in a note), and an edit that changes
   nothing says `no change` and leaves the file alone. `-o OUT` always writes the whole
   file: `flip hero.px:walk/0 -o out.px` is a copy of hero.px with that frame flipped, and
   an `OUT` in another directory gets its `@palette` lines re-pointed from there, so it

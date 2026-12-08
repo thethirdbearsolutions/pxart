@@ -20,6 +20,16 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   every variant, such as a local `E` copying the shared palette's `M`. It is a note, not a failure, and it prints the
   commands that recolor `E` or merge it into `M` (PX-82).
 
+- **`palette FILE --harden` fixes the soft, half-transparent edges an import left in a `.px`, without importing
+  again.** Colors at half alpha or more become opaque; fainter ones are erased and their keys removed, in the base and
+  every variant. `check`'s see-through note now prints the command (PX-22).
+
+### Fixed
+
+- **An edit to a file whose `@anim` or `@still` lines sit beside their frames now says when it moves them up** into
+  the one block above the frames that pxart writes, so a diff with moved lines is no surprise. `--dry-run` says it
+  would (PX-25).
+
 ## 2026-12-07
 
 ### Fixed

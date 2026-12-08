@@ -392,7 +392,8 @@ EDITING (writes .px; -o defaults to editing the input in place)
   lines re-pointed from there ('@palette ../pal.px' in -o art/x.px), so it imports the
   same palette file. Edits rewrite only what changed: other lines keep their spelling and
   the blank lines and comments above them, and new frames get the file's spacing between
-  @frame blocks. An edit changing nothing (set to the same key, flip of a symmetric frame) prints
+  @frame blocks; @anim and @still lines go in one block above the frames, and an edit that
+  moves one there says so. An edit changing nothing (set to the same key, flip of a symmetric frame) prints
   "no change: FILE" and writes nothing; one that edits several frames names them.
   --dry-run (any edit) prints its diff and writes nothing. There's no undo: use git.
   Coordinates (x,y, --region, --at) need FILE:SEL on a file of several frames, saying which
@@ -668,7 +669,7 @@ EDITING (writes .px; -o defaults to editing the input in place)
           [--variant NAME --derive-from base|VARIANT [--match FILE%V] [--darken F] [--tint COLOR]
            [--keep-lit KEYS] [--lamplit KEYS[@S][:COLOR] ...] [--lift-darks]]
           [--comment KEY|@variant NAME 'text' [KEY 'text' ...]] [--comment-header 'text']
-          [--hoist KEYS] [--export out.gpl|out.hex [--used]] [--extract-to P.px [--repoint]]
+          [--hoist KEYS] [--export out.gpl|out.hex [--used]] [--extract-to P.px [--repoint]] [--harden]
           [--remove KEYS [--to KEY]] [--in DIR] [--import P.px] [--order KEYS] [-o OUT] [--dry-run]
       Rules ('pxart help palette-rules' prints only these):
         - No flags lists the palette: each key, its color, where it comes from and how often
@@ -681,8 +682,8 @@ EDITING (writes .px; -o defaults to editing the input in place)
           its base color stays lit), --keep lets keys inherit, and --derive-from builds a
           whole variant from the base (--match fits another palette's mood; keys darker than a
           quarter are held dark).
-        - Only a variant's edits (--variant with --add, --keep or --derive-from) and --remove
-          --to change how FILE renders. --add of base keys, --import, --hoist, --extract-to
+        - Only a variant's edits (--variant with --add, --keep or --derive-from), --harden and
+          --remove --to change how FILE renders. --add of base keys, --import, --hoist, --extract-to
           --repoint, --order, --comment and --remove of undrawn keys keep every pixel, in
           every variant.
         - Sharing one palette file: --extract-to P.px [--repoint] writes it from FILE,
@@ -780,6 +781,13 @@ EDITING (writes .px; -o defaults to editing the input in place)
       still use a removed key make it E_SELECT, naming them; --to j repaints the key as j in
       them too (--to . erases it), then removes it. One with its own line for the key keeps
       its variant colors.
+
+      Hardening: --harden makes each see-through color on FILE's own key and @variant lines
+      (alpha 1-254: soft edges an import left) opaque if its alpha is 128 or more, else clear,
+      as from-png --hard-edges does. A key then clear in the base, its slot colors and every
+      variant has its pixels erased and its line removed (on a palette file it stays,
+      'transparent'); one that still draws somewhere keeps its pixels. An
+      imported see-through key is left, and the line names its file's --harden.
 
       Order: --order o,t,k (or otk) moves FILE's own key lines to the top of its palette in
       that order, each with the comment and blank lines above it, the other keys after them as
@@ -1711,6 +1719,27 @@ class Doc:
                 yield ("row", f.id, j), int(self.implicit and j == 0), row
         for i, e in enumerate(self.extensions):
             yield ("ext", i), int(i == 0), e
+
+    def moved_groups(self):
+        """The @anim and @still lines text() writes somewhere else than the file had them: text() writes them as one
+        block above the frames, so one that sat beside its group's frames (or anywhere else) moves there. Each as its
+        line's start, '@anim walk/down', in the file's order. Only lines the file had, against the lines that stay."""
+        order = [a for a, _, _ in self.lines() if a in self.at]
+        group = {a for a in order if a[0] in ("anim", "still")}
+        if not group:
+            return []
+        rest = [a for a in order if a not in group]
+        out = []
+        for i, a in enumerate(order):
+            if a not in group:
+                continue
+            new = sum(1 for b in order[:i] if b not in group)
+            had = sum(1 for b in rest if self.at[b] < self.at[a])
+            other = [b for b in group if b[0] != a[0]]  # every @anim is written before every @still: a @still the
+            if new != had or (sum(1 for b in other if order.index(b) < i)  # file had above an @anim is moved too (a
+                              != sum(1 for b in other if self.at[b] < self.at[a])):  # command's own reorder of its
+                out.append(a)                                                      # @anim lines isn't this)
+        return [f"@{a[0]} {a[1]}" for a in sorted(out, key=lambda a: self.at[a])]
 
     def text(self):
         """The file. Lines the file already had keep their spelling and the blank lines and comments
@@ -3154,6 +3183,10 @@ def write_doc(doc, path=None):
         pass
     if had == text:
         return f"no change: {path}"
+    moved = doc.moved_groups()  # -o into a new file too: its layout is FILE's, moved
+    if moved:  # one block of @anim lines above the frames is the layout pxart writes (PX-25): say it moved them
+        print(f"note: {'would move' if DRY['run'] else 'moved'} {listed(moved, 3)} in {path.name} above the frames, "
+              "where pxart writes every @anim and @still line, in one block")
     if DRY["run"]:  # a new OUT (palette -o) is shown against the FILE it copies
         base, name = (had, path) if had is not None or not doc.path or not doc.path.exists() else \
             (doc.path.read_text(), doc.path)
@@ -5397,8 +5430,10 @@ def cmd_check(a):
             if slot_off:  # a slot's alternatives are colors the file can draw in too
                 failed = True
                 print(f"FAIL {path}: slot alternatives off-palette: {slot_off}")
-            if soft:
-                notes.append(said_soft(soft, len(its)))
+            if soft:  # a .px's import damage is fixed in place (a glow or a shadow meant so is left alone)
+                notes.append(said_soft(soft, len(its)) + ("; if they're soft edges from an import, " + shlex.join(
+                    ["pxart", "palette", harden_target(soft, path), "--harden"]) + " makes them opaque, or clear if "
+                    "faint" if soft[0][0].frame else ""))
             for note in notes:
                 print(f"     {path}: {note}")
                 tally["warnings"] += 1
@@ -5609,6 +5644,22 @@ def headroom_said(its, path, want):
                    + (f"; the frame is only {h} rows tall" if want >= h else "")
                    + f"; to grow the canvas {rows} up: {fix}" + rest)
     return out
+
+
+def harden_target(soft, path):
+    """The file whose lines give check's see-through keys their colors, for the palette --harden it prints: the one
+    palette file they all come from when none is the sprite's own, else the sprite (whose --harden names the rest)."""
+    doc = soft[0][0].doc if soft[0][0].frame else None
+    if doc is None:
+        return path
+    drawn = {k for it, _ in soft if it.frame for k in "".join(it.frame.grid)}
+    pal = doc.resolved()
+    keys = [k for k in drawn if k in pal and soft_color(pal[k])]
+    if keys and not any(k in doc.palette for k in keys):
+        owners = {key_owner(doc, k) for k in keys}
+        if len(owners) == 1 and None not in owners:
+            return os.path.relpath(owners.pop())
+    return path
 
 
 def said_soft(soft, frames):
@@ -9747,11 +9798,11 @@ def key_color(m):
 def cmd_palette(a):
     """-o OUT and --dry-run go with the edit modes; the listing and --export write no edited FILE."""
     edits = a.add or a.keep or a.derive_from is not None or a.comment or a.comment_header is not None or a.remove \
-        or a.order or a.import_ or a.hoist or (a.extract_to and a.repoint)
+        or a.harden or a.order or a.import_ or a.hoist or (a.extract_to and a.repoint)
     for flag, on in ((f"-o {a.o}", a.o), ("--dry-run", a.dry_run)):
         if on and not edits:
-            fail("E_BAD_ARG", f"{flag} goes with an edit of FILE (--add, --variant, --remove, --order, --import, "
-                 "--hoist, --comment, --extract-to --repoint): " + ("the listing writes nothing" if not
+            fail("E_BAD_ARG", f"{flag} goes with an edit of FILE (--add, --variant, --remove, --harden, --order, "
+                 "--import, --hoist, --comment, --extract-to --repoint): " + ("the listing writes nothing" if not
                  (a.export or a.extract_to) else f"{'--export' if a.export else '--extract-to'} writes its own file"))
     if a.o and a.hoist:
         fail("E_BAD_ARG", f"-o {a.o} writes an edited copy of FILE, and --hoist edits the palette file FILE imports "
@@ -9785,6 +9836,16 @@ def palette_edit(a):
              "them inherit the base colors) or --comment KEY 'text' (the comment above k's line in it)")
     if a.to is not None and not a.remove:
         fail("E_BAD_ARG", f"--to {a.to} goes with --remove KEYS: their pixels become {a.to} before the keys go")
+    if a.harden:
+        given = [f for f, v in (("--add", a.add), ("--variant", a.variant), ("--keep", a.keep), ("--hoist", a.hoist),
+                                ("--extract-to", a.extract_to), ("--export", a.export), ("--comment", notes),
+                                ("--derive-from", a.derive_from), ("--remove", a.remove), ("--order", a.order),
+                                ("--import", a.import_), ("--in", a.within)) if v] \
+            + (["--comment-header"] if a.comment_header is not None else [])
+        if given:
+            fail("E_BAD_ARG", f"--harden recolors FILE's see-through keys: give it alone, not with {', '.join(given)}")
+        print(harden_keys(doc))
+        return
     if a.order:
         given = [f for f, v in (("--add", a.add), ("--variant", a.variant), ("--keep", a.keep), ("--hoist", a.hoist),
                                 ("--extract-to", a.extract_to), ("--export", a.export), ("--comment", notes),
@@ -10671,6 +10732,110 @@ def remove_keys(doc, keys, to=None, within=None):
     if imported:
         said += import_removal(doc, owners, within, later)
     return "; ".join(said + first + [write_doc(doc)] + later)
+
+
+def hardened(c):
+    """A key color with on/off alpha, as from-png --hard-edges makes a pixel: alpha 128 and up opaque (its rgb kept),
+    under 128 transparent; a slot's every color so."""
+    if getattr(c, "alts", ()):
+        return Slot(hardened(tuple(c)), [hardened(x) for x in c.alts])
+    if c[3] in (0, 255):
+        return c
+    return tuple(c[:3]) + (255,) if c[3] >= 128 else CLEAR
+
+
+def soft_color(c):
+    """A key color (any of a slot's) that is see-through: alpha between 0 and 255."""
+    return any(0 < x[3] < 255 for x in choices(c))
+
+
+def harden_keys(doc):
+    """palette FILE --harden: each see-through color on FILE's own key and @variant lines made opaque (alpha 128 and
+    up) or transparent (under 128, faint), as from-png --hard-edges does to a PNG's pixels, so an import's soft edges
+    can be fixed in place. A key of FILE's own that then draws nothing in the base or any variant has its pixels
+    erased and its line removed; in a file with no frames (a palette file, whose sprites may draw with it) it stays,
+    as a 'transparent' line. Imported keys are their palette file's to harden: a note names the command. What it did,
+    as one line, then write_doc's."""
+    used = {}
+    for f in doc.frames:
+        for r in f.grid:
+            for ch in r:
+                used[ch] = used.get(ch, 0) + 1
+    solid, faint, slots = [], [], []
+
+    def alts_said(k, c):  # what hardening does to a slot's alternatives (a game's runtime colors), said apart
+        alts = getattr(c, "alts", ())
+        up, cut = sum(128 <= x[3] < 255 for x in alts), sum(0 < x[3] < 128 for x in alts)
+        if up or cut:
+            slots.append(f"slot {k}: " + " and ".join(
+                ([f"{up} alternative{'s' * (up > 1)} made opaque"] if up else [])
+                + ([f"{cut} cut to transparent"] if cut else [])))
+
+    for k, c in list(doc.palette.items()):
+        if soft_color(c):
+            if 0 < c[3] < 255:
+                (faint if c[3] < 128 else solid).append(k)
+            alts_said(k, c)
+            doc.palette[k] = hardened(c)
+    vsoft = {}
+    for name, over in doc.variants.items():
+        for k, c in list(over.items()):
+            if soft_color(c):
+                vsoft.setdefault(name, ([], []))[0 if hardened(c)[3] else 1].append(k)
+                over[k] = hardened(c)
+    said = []
+    if solid:
+        n = sum(used.get(k, 0) for k in solid)
+        said.append(f"made {' '.join(solid)} opaque" + (f" ({n} px)" if doc.frames else ""))
+    blank = {k for k in doc.blanks() if not any(x[3] for x in choices(doc.resolved()[k]))}  # a slot's colors too
+    gone = [k for k in faint if k in blank and doc.frames]  # one over an imported key: its pixels erased all the same
+    if gone:
+        n = sum(used.get(k, 0) for k in gone)
+        moves = dict.fromkeys(gone, ".")
+        for f in doc.frames:
+            f.grid = ["".join(moves.get(ch, ch) for ch in r) for r in f.grid]
+        said.append(f"cut {' '.join(gone)} (faint, under 128): erased {n} px, removed "
+                    + ", ".join(drop_key_lines(doc, gone)))
+        said += trim_ramps(doc, gone)
+    kept = [k for k in faint if k not in gone]
+    if kept:
+        lit = [k for k in kept if k not in blank]
+        said.append(f"cut {' '.join(kept)} (faint, under 128) to transparent" + (
+            f" in the base ({' '.join(lit)} still draw{'s' * (len(lit) == 1)} in a variant or as a slot "
+            "alternative)" if lit else
+            "; kept as lines, since sprites that import this file may draw with them" if not doc.frames else ""))
+    said += slots
+    for name, (vs, vf) in vsoft.items():  # a removed key's variant line went with it: not said twice
+        vs, vf = [k for k in vs if k not in gone], [k for k in vf if k not in gone]
+        if vs or vf:
+            said.append(f"@variant {name}: " + "; ".join(
+                ([f"made {' '.join(vs)} opaque"] if vs else []) + ([f"cut {' '.join(vf)} to transparent"] if vf else [])))
+    changed = [k for k in doc.palette if k in solid + kept]
+    looks = {k: tuple(doc.resolved(n).get(k) for n in [None] + variant_names(doc)) for k in doc.resolved()}
+    for i, k in enumerate(changed):  # a key hardened onto another's color draws as that one now: say so, with the
+        if not any(c and c[3] for c in looks[k]):  # merge; two hardened alike pair up (the first one stays), and one
+            continue                               # that draws nothing pairs with none
+        twin = next((j for j in doc.palette if j != k and (j not in changed or changed.index(j) < i)
+                     and looks.get(j) == looks[k]), None)
+        if twin:
+            said.append(f"{k} now draws as {twin} in the base and every variant (to merge them: "
+                        + shlex.join(["pxart", "palette", str(doc.dest or doc.path), "--remove", k, "--to", twin])
+                        + ")")
+    pal = doc.resolved()
+    drawn = {k for k in used if k != "."} if doc.frames else set(pal)
+    theirs = [k for k in pal if k in drawn and k not in doc.palette and (
+        soft_color(pal[k]) or any(soft_color(doc.resolved(n).get(k, CLEAR)) for n in doc.shared_variants
+                                  if k not in doc.variants.get(n, {})))]
+    if not said:
+        said.append(f"every color on {doc.path.name}'s own lines is opaque or transparent already")
+    if theirs:
+        owners = {}
+        for k in theirs:
+            owners.setdefault(str(key_owner(doc, k) or doc.path.parent / doc.palette_refs[-1]), []).append(k)
+        said.append("; ".join(f"{' '.join(ks)} {'are' if len(ks) > 1 else 'is'} see-through in {p}, which this "
+                              f"leaves alone (for every sprite that imports it: pxart palette {shlex.quote(p)} "
+                              "--harden)" for p, ks in owners.items()))
+    return "; ".join(said + [write_doc(doc)])
 
 
 def order_keys(doc, keys):
@@ -14574,7 +14739,7 @@ SUMMARY = {  # 'pxart CMD -h': what CMD is for, in a line or three, above its op
            "(dup hero.px:walk/right walk/left).",
     "anim-set": "Write an animation's timing and pivot on its @anim line (or one frame's), or mark it @still.",
     "palette": "List a file's palette and what each variant does; or edit it: add keys and variants, derive a\n"
-               "night or dusk, hoist, import, remove, order, comment, export.",
+               "night or dusk, hoist, import, remove, order, harden, comment, export.",
     "export": "Write frames as PNGs (--frames), an Aseprite sheet and JSON (--aseprite) or a Tiled tileset\n"
               "(--tiled), from files or whole folders; or compile a world (world.src.json and its .map rooms)\n"
               "to Tiled maps and a .world (--tiled); or a pixel font of glyph frames (--font, help fonts).",
@@ -15102,6 +15267,9 @@ def parser(describe=True):
                    "are one word, hj or h,j")
     g.add_argument("--to", metavar="KEY", help="with --remove: repaint the removed keys' pixels as KEY first")
     g.add_argument("--order", metavar="KEYS", help="put these keys first in FILE's palette, in this order")
+    g.add_argument("--harden", action="store_true",
+                   help="make FILE's see-through keys opaque (alpha 128 and up) or clear (under 128: their pixels "
+                        "erased and the key removed), in the base and every variant, as from-png --hard-edges does")
     g = p.add_argument_group("variants", "Set or inherit keys in one variant, by hand: --variant NAME --add k=#hex.")
     g.add_argument("--variant", metavar="NAME", help="--add, --keep and --derive-from edit this variant (made if FILE "
                    "has none)")
