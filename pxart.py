@@ -9804,7 +9804,7 @@ def palette_edit(a):
         given = [f for f, v in (("--add", a.add), ("--variant", a.variant), ("--keep", a.keep), ("--hoist", a.hoist),
                                 ("--extract-to", a.extract_to), ("--export", a.export), ("--comment", notes),
                                 ("--derive-from", a.derive_from), ("--remove", a.remove), ("--order", a.order),
-                                ("--import", a.import_)) if v] \
+                                ("--import", a.import_), ("--in", a.within)) if v] \
             + (["--comment-header"] if a.comment_header is not None else [])
         if given:
             fail("E_BAD_ARG", f"--harden recolors FILE's see-through keys: give it alone, not with {', '.join(given)}")
@@ -10725,21 +10725,28 @@ def harden_keys(doc):
         for r in f.grid:
             for ch in r:
                 used[ch] = used.get(ch, 0) + 1
-    solid, faint = [], []
+    solid, faint, slots = [], [], []
+
+    def alts_said(k, c):  # what hardening does to a slot's alternatives (a game's runtime colors), said apart
+        alts = getattr(c, "alts", ())
+        up, cut = sum(128 <= x[3] < 255 for x in alts), sum(0 < x[3] < 128 for x in alts)
+        if up or cut:
+            slots.append(f"slot {k}: " + " and ".join(
+                ([f"{up} alternative{'s' * (up > 1)} made opaque"] if up else [])
+                + ([f"{cut} cut to transparent"] if cut else [])))
+
     for k, c in list(doc.palette.items()):
         if soft_color(c):
-            (faint if not hardened(c)[3] else solid).append(k)
+            if 0 < c[3] < 255:
+                (faint if c[3] < 128 else solid).append(k)
+            alts_said(k, c)
             doc.palette[k] = hardened(c)
-    vsaid = []
+    vsoft = {}
     for name, over in doc.variants.items():
-        vs, vf = [], []
         for k, c in list(over.items()):
             if soft_color(c):
-                (vf if not hardened(c)[3] else vs).append(k)
+                vsoft.setdefault(name, ([], []))[0 if hardened(c)[3] else 1].append(k)
                 over[k] = hardened(c)
-        if vs or vf:
-            vsaid.append(f"@variant {name}: " + "; ".join(
-                ([f"made {' '.join(vs)} opaque"] if vs else []) + ([f"cut {' '.join(vf)} to transparent"] if vf else [])))
     said = []
     if solid:
         n = sum(used.get(k, 0) for k in solid)
@@ -10760,7 +10767,20 @@ def harden_keys(doc):
         said.append(f"cut {' '.join(kept)} (faint, under 128) to transparent" + (
             f" in the base ({' '.join(lit)} still draw{'s' * (len(lit) == 1)} in a variant)" if lit else
             "; kept as lines, since sprites that import this file may draw with them" if not doc.frames else ""))
-    said += vsaid
+    said += slots
+    for name, (vs, vf) in vsoft.items():  # a removed key's variant line went with it: not said twice
+        vs, vf = [k for k in vs if k not in gone], [k for k in vf if k not in gone]
+        if vs or vf:
+            said.append(f"@variant {name}: " + "; ".join(
+                ([f"made {' '.join(vs)} opaque"] if vs else []) + ([f"cut {' '.join(vf)} to transparent"] if vf else [])))
+    changed = [k for k in solid + kept if k in doc.palette]
+    looks = {k: tuple(doc.resolved(n).get(k) for n in [None] + variant_names(doc)) for k in doc.resolved()}
+    for k in changed:  # a key hardened onto another's color draws as that one now: say so, with the merge
+        twin = next((j for j in doc.palette if j != k and j not in changed and looks.get(j) == looks[k]), None)
+        if twin:
+            said.append(f"{k} now draws as {twin} in the base and every variant (to merge them: "
+                        + shlex.join(["pxart", "palette", str(doc.dest or doc.path), "--remove", k, "--to", twin])
+                        + ")")
     pal = doc.resolved()
     drawn = {k for k in used if k != "."} if doc.frames else set(pal)
     theirs = [k for k in pal if k in drawn and k not in doc.palette and (

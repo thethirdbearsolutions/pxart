@@ -111,3 +111,34 @@ def test_harden_goes_alone(tmp_path, capsys):
     code, out = run(capsys, "palette", str(p), "--harden", "--order", "k")
     assert code != 0 and "--harden recolors FILE's see-through keys: give it alone, not with --order" in out
     assert p.read_text() == SOFT
+
+
+def test_slot_alternatives_are_said_apart_from_the_base(tmp_path, capsys):
+    p = tmp_path / "s.px"
+    p.write_text("pxart 1\nf #e0ac69 | #f5cfa020 | #c6864299\n\nff\n")
+    code, out = run(capsys, "palette", str(p), "--harden")
+    assert code == 0 and "made f opaque" not in out  # its base never was see-through
+    assert "slot f: 1 alternative made opaque and 1 cut to transparent" in out
+    assert "f #e0ac69 | transparent | #c68642\n" in p.read_text()
+
+
+def test_a_removed_keys_variant_line_is_not_said_twice(tmp_path, capsys):
+    p = tmp_path / "s.px"
+    p.write_text("pxart 1\nk #000000\nz #74c8d440\n@variant night\nz #74c8d420\n\nkz\n")
+    code, out = run(capsys, "palette", str(p), "--harden")
+    assert code == 0 and "removed z (and its line in @variant night)" in out and "@variant night:" not in out
+
+
+def test_a_key_hardened_onto_another_keys_color_gets_the_merge(tmp_path, capsys):
+    p = tmp_path / "s.px"
+    p.write_text("pxart 1\nn #2c4a82\nx #2c4a82a0\n\nnx\n")
+    code, out = run(capsys, "palette", str(p), "--harden")
+    assert code == 0
+    assert f"x now draws as n in the base and every variant (to merge them: pxart palette {p} --remove x --to n)" in out
+
+
+def test_harden_with_in_is_refused(tmp_path, capsys):
+    p = tmp_path / "s.px"
+    p.write_text(SOFT)
+    code, out = run(capsys, "palette", str(p), "--harden", "--in", str(tmp_path))
+    assert code != 0 and "give it alone, not with --in" in out and p.read_text() == SOFT
