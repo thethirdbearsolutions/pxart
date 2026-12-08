@@ -4040,7 +4040,8 @@ def test_check_notes_see_through_px_and_keys(tmp_path, capsys):
     p = write(tmp_path, "s.px", SOFT + "fgaa\naaaa\n")
     assert run("check", p) == 0
     assert capsys.readouterr().out == (f"ok   {p}: 4x2 3c\n     {p}: 2 of 8 drawn px are see-through (alpha under "
-                                       "255), 1 of them faint (under 128): keys g f\n")
+                                       "255), 1 of them faint (under 128): keys g f; if they're soft edges from an import, "
+                                       f"pxart palette {p} --harden makes them opaque, or clear if faint\n")
 
 
 def test_check_see_through_note_names_frames_of_several(tmp_path, capsys):
@@ -4048,7 +4049,7 @@ def test_check_see_through_note_names_frames_of_several(tmp_path, capsys):
     assert run("check", p, "--strict") == 0  # a note, not a failure: a glow is see-through on purpose
     out = capsys.readouterr().out
     assert f"     {p}: 2 of 4 drawn px are see-through (alpha under 255), none faint (under 128): key g; in 2 of 3 " \
-           "frames: a/1, a/2\n" in out
+           "frames: a/1, a/2; if they're soft edges from an import" in out
 
 
 def test_check_see_through_note_counts_in_the_summary(tmp_path, capsys):
@@ -5113,7 +5114,7 @@ def options_part(out, cmd):
 
 PALETTE_GROUPS = {
     "list (no edit options)": ["--in"],
-    "add / remove / order base keys": ["--add", "--remove", "--to", "--order"],
+    "add / remove / order base keys": ["--add", "--remove", "--to", "--order", "--harden"],
     "variants": ["--variant", "--keep"],
     "derive": ["--derive-from", "--match", "--darken", "--tint", "--keep-lit", "--lamplit", "--lift-darks"],
     "import / hoist": ["--import", "--hoist", "--extract-to", "--repoint"],
@@ -23844,9 +23845,10 @@ def test_help_all_does_not_grow(capsys):
     # that import it (PX-79), in four lines in place of two.
     # 77365 with export's --indexed line, which frames get no "ms" (PX-81), in one line.
     # 77396 with a new compose/crop OUT carrying its layers' @ramp lines (PX-80), in a clause.
-    # 77497 with EDITING saying an edit names the @anim/@still lines it moves above the frames (PX-25), in a line.
+    # 77938 with palette --harden (PX-22), a new edit: its usage, a rule and what it does, in eight lines.
+    # 78039 with EDITING saying an edit names the @anim/@still lines it moves above the frames (PX-25), in a line.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 77497
+    assert len(capsys.readouterr().out.encode()) <= 78039
 
 
 def test_help_says_each_shared_rule_once():

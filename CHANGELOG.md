@@ -14,6 +14,12 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ## 2026-12-08
 
+### Added
+
+- **`palette FILE --harden` fixes the soft, half-transparent edges an import left in a `.px`, without importing
+  again.** Colors at half alpha or more become opaque; fainter ones are erased and their keys removed, in the base and
+  every variant. `check`'s see-through note now prints the command (PX-22).
+
 ### Fixed
 
 - **An edit to a file whose `@anim` or `@still` lines sit beside their frames now says when it moves them up** into
