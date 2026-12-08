@@ -782,8 +782,9 @@ EDITING (writes .px; -o defaults to editing the input in place)
 
       Hardening: --harden makes each see-through color on FILE's own key and @variant lines
       (alpha 1-254: soft edges an import left) opaque if its alpha is 128 or more, else clear,
-      as from-png --hard-edges does. A key then clear in the base and every variant has its
-      pixels erased and its line removed (on a palette file it stays, 'transparent'). An
+      as from-png --hard-edges does. A key then clear in the base, its slot colors and every
+      variant has its pixels erased and its line removed (on a palette file it stays,
+      'transparent'); one that still draws somewhere keeps its pixels. An
       imported see-through key is left, and the line names its file's --harden.
 
       Order: --order o,t,k (or otk) moves FILE's own key lines to the top of its palette in
@@ -10751,8 +10752,8 @@ def harden_keys(doc):
     if solid:
         n = sum(used.get(k, 0) for k in solid)
         said.append(f"made {' '.join(solid)} opaque" + (f" ({n} px)" if doc.frames else ""))
-    blank = doc.blanks()
-    gone = [k for k in faint if k in blank and k not in doc.shared and doc.frames]
+    blank = {k for k in doc.blanks() if not any(x[3] for x in choices(doc.resolved()[k]))}  # a slot's colors too
+    gone = [k for k in faint if k in blank and doc.frames]  # one over an imported key: its pixels erased all the same
     if gone:
         n = sum(used.get(k, 0) for k in gone)
         moves = dict.fromkeys(gone, ".")
@@ -10765,7 +10766,8 @@ def harden_keys(doc):
     if kept:
         lit = [k for k in kept if k not in blank]
         said.append(f"cut {' '.join(kept)} (faint, under 128) to transparent" + (
-            f" in the base ({' '.join(lit)} still draw{'s' * (len(lit) == 1)} in a variant)" if lit else
+            f" in the base ({' '.join(lit)} still draw{'s' * (len(lit) == 1)} in a variant or as a slot "
+            "alternative)" if lit else
             "; kept as lines, since sprites that import this file may draw with them" if not doc.frames else ""))
     said += slots
     for name, (vs, vf) in vsoft.items():  # a removed key's variant line went with it: not said twice
@@ -10773,10 +10775,13 @@ def harden_keys(doc):
         if vs or vf:
             said.append(f"@variant {name}: " + "; ".join(
                 ([f"made {' '.join(vs)} opaque"] if vs else []) + ([f"cut {' '.join(vf)} to transparent"] if vf else [])))
-    changed = [k for k in solid + kept if k in doc.palette]
+    changed = [k for k in doc.palette if k in solid + kept]
     looks = {k: tuple(doc.resolved(n).get(k) for n in [None] + variant_names(doc)) for k in doc.resolved()}
-    for k in changed:  # a key hardened onto another's color draws as that one now: say so, with the merge
-        twin = next((j for j in doc.palette if j != k and j not in changed and looks.get(j) == looks[k]), None)
+    for i, k in enumerate(changed):  # a key hardened onto another's color draws as that one now: say so, with the
+        if not any(c and c[3] for c in looks[k]):  # merge; two hardened alike pair up (the first one stays), and one
+            continue                               # that draws nothing pairs with none
+        twin = next((j for j in doc.palette if j != k and (j not in changed or changed.index(j) < i)
+                     and looks.get(j) == looks[k]), None)
         if twin:
             said.append(f"{k} now draws as {twin} in the base and every variant (to merge them: "
                         + shlex.join(["pxart", "palette", str(doc.dest or doc.path), "--remove", k, "--to", twin])

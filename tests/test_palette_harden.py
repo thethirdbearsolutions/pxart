@@ -71,7 +71,7 @@ def test_a_key_faint_by_day_but_lit_at_night_keeps_its_line(tmp_path, capsys):
     p = tmp_path / "s.px"
     p.write_text("pxart 1\nk #000000\nh #ffff0030\n@variant night\nh #ffff00\n\nkh\n")
     code, out = run(capsys, "palette", str(p), "--harden")
-    assert code == 0 and "cut h (faint, under 128) to transparent in the base (h still draws in a variant)" in out
+    assert code == 0 and "cut h (faint, under 128) to transparent in the base (h still draws in a variant or as a slot alternative)" in out
     assert "h transparent\n" in p.read_text() and "kh\n" in p.read_text()
 
 
@@ -142,3 +142,35 @@ def test_harden_with_in_is_refused(tmp_path, capsys):
     p.write_text(SOFT)
     code, out = run(capsys, "palette", str(p), "--harden", "--in", str(tmp_path))
     assert code != 0 and "give it alone, not with --in" in out and p.read_text() == SOFT
+
+
+def test_a_faint_slot_base_with_opaque_alternatives_keeps_its_pixels(tmp_path, capsys):
+    p = tmp_path / "s.px"
+    p.write_text("pxart 1\nf #e0ac6920 | #c68642 | #8d5524\n\nff\n")
+    code, out = run(capsys, "palette", str(p), "--harden")
+    assert code == 0 and "erased" not in out and "still draws in a variant or as a slot alternative" in out
+    assert p.read_text() == "pxart 1\nf transparent | #c68642 | #8d5524\n\nff\n"
+
+
+def test_two_keys_hardened_alike_get_the_merge(tmp_path, capsys):
+    p = tmp_path / "s.px"
+    p.write_text("pxart 1\na #ff000099\nb #ff0000aa\n\nab\n")
+    code, out = run(capsys, "palette", str(p), "--harden")
+    assert code == 0 and f"b now draws as a in the base and every variant (to merge them: pxart palette {p} --remove " \
+        "b --to a)" in out and "a now draws as" not in out
+
+
+def test_a_faint_local_line_over_an_imported_key_is_erased_and_removed(tmp_path, capsys):
+    (tmp_path / "pal.px").write_text("pxart 1\nP #123456\n")
+    p = tmp_path / "s.px"
+    p.write_text("pxart 1\n@palette pal.px\nk #000000\nP #12345620\n\nkP\n")
+    code, out = run(capsys, "palette", str(p), "--harden")
+    assert code == 0 and "cut P (faint, under 128): erased 1 px, removed P" in out
+    assert p.read_text() == "pxart 1\n@palette pal.px\nk #000000\n\nk.\n"
+
+
+def test_a_palette_files_faint_keys_get_no_merge_hint(tmp_path, capsys):
+    pal = tmp_path / "pal.px"
+    pal.write_text("pxart 1\nx transparent\nb #11223340\n")
+    code, out = run(capsys, "palette", str(pal), "--harden")
+    assert code == 0 and "kept as lines" in out and "now draws as" not in out

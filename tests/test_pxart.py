@@ -23845,9 +23845,9 @@ def test_help_all_does_not_grow(capsys):
     # that import it (PX-79), in four lines in place of two.
     # 77365 with export's --indexed line, which frames get no "ms" (PX-81), in one line.
     # 77396 with a new compose/crop OUT carrying its layers' @ramp lines (PX-80), in a clause.
-    # 77866 with palette --harden (PX-22), a new edit: its usage, a rule and what it does, in seven lines.
+    # 77938 with palette --harden (PX-22), a new edit: its usage, a rule and what it does, in eight lines.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 77866
+    assert len(capsys.readouterr().out.encode()) <= 77938
 
 
 def test_help_says_each_shared_rule_once():
