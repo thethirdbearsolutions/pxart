@@ -22,6 +22,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
+- **`check` no longer calls a key that a `@ramp` names unused,** so a file from `compose -o` or `crop -o` that keeps
+  its sources' shading ramps checks clean, and the `palette --remove` the note prints no longer deletes a ramp (PX-84).
+
 - **An edit to a file whose `@anim` or `@still` lines sit beside their frames now says when it moves them up** into
   the one block above the frames that pxart writes, so a diff with moved lines is no surprise. `--dry-run` says it
   would (PX-25).

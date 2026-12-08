@@ -538,7 +538,8 @@ EDITING (writes .px; -o defaults to editing the input in place)
       re-shade it. An existing OUT only ever gets the used keys. So they're no
       surprise, a new OUT's note names the keys its frame doesn't draw with, by file ('...
       from its layers' whole palettes (for shade ramps and recolors): wick.px's E'), and
-      check's 'unused keys' note offers the palette --remove that drops them.
+      check's 'unused keys' note offers the palette --remove that drops them (a key a @ramp
+      names is no unused key: it is the ramp's).
 
       An existing OUT (rule 2): a layer's key is added unless OUT has it in that color, in
       the colors the layer's file gives it in OUT's variants of the same name (a variant the
@@ -5367,7 +5368,9 @@ def cmd_check(a):
                         notes.append(f"{msg} (check --strict fails on it)")
                 used = set("".join(r for f in doc.frames for r in f.grid))
                 blank = doc.blanks()
-                unused = [k for k in doc.palette if k not in used and k not in blank]
+                ramped = {k for ks in list(doc.shared_ramps.values()) + list(doc.ramps.values()) for k in ks}
+                unused = [k for k in doc.palette if k not in used and k not in blank and k not in ramped]  # a @ramp's
+                #         undrawn keys are its shading tones, kept on purpose (PX-84), and --remove would trim the ramp
                 if unused:
                     them = "them" if len(unused) > 1 else "it"
                     notes.append("unused keys " + "".join(unused) + f" (no frame draws with {them}: 'pxart palette "

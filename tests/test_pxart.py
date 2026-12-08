@@ -23847,8 +23847,9 @@ def test_help_all_does_not_grow(capsys):
     # 77396 with a new compose/crop OUT carrying its layers' @ramp lines (PX-80), in a clause.
     # 77938 with palette --harden (PX-22), a new edit: its usage, a rule and what it does, in eight lines.
     # 78039 with EDITING saying an edit names the @anim/@still lines it moves above the frames (PX-25), in a line.
+    # 78102 with compose's note that check's unused keys skip a @ramp's (PX-84), in a line.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78039
+    assert len(capsys.readouterr().out.encode()) <= 78102
 
 
 def test_help_says_each_shared_rule_once():
