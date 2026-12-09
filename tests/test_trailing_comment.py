@@ -58,3 +58,19 @@ def test_version_and_palette_lines(tmp_path, capsys):
 def test_colors_and_slots_are_not_comments(tmp_path, capsys):
     rc, _ = check(tmp_path, "pxart 1\nk #2b1d32 | #ff000080\n@frame a\nk\n", capsys)
     assert rc == 0
+
+
+def test_review_cases(tmp_path, capsys):
+    """PR #72 review 1-4: an unknown section's lines and a @palette path starting with # are left alone; the cut keeps
+    an aligned line's color; a slot written without spaces is a key line too."""
+    rc, _ = check(tmp_path, "pxart 1\nk #2b1d32\n@meta\nc #ff0000 #primary\n@frame a\nk\n", capsys)
+    assert rc == 0
+    (tmp_path / "#shared.px").write_text("pxart 1\nk #2b1d32\n")
+    rc, got = check(tmp_path, "pxart 1\n@palette #shared.px\n@frame a\nk\n", capsys)
+    assert rc == 0, got.out
+    rc, got = check(tmp_path, "pxart 1\nk        #ff0000  #ff is red\n@frame a\nk\n", capsys)
+    out = got.out + got.err
+    assert out.count("E_") == 1 and "above 'k        #ff0000'" in out
+    rc, got = check(tmp_path, "pxart 1\nk #2b1d32|#ffffff # c\n@frame a\nk\n", capsys)
+    out = got.out + got.err
+    assert out.count("E_") == 1 and "above 'k #2b1d32|#ffffff'" in out

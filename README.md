@@ -53,8 +53,8 @@ packs, tilemaps, import and export, checking.
   size; nothing is declared or counted.
 - **Comments:** lines starting with `#`. A comment right above a line is that line's (a key's
   comment); a file's header is the comments above `pxart 1`, or separated from its first line by a
-  blank line. A comment after a line's value (`k #2b1d32  # outline`) is an error that names the
-  comment and the line without it.
+  blank line. A comment after the value on a key, `pxart 1`, `@palette`, `@anim`, `@frame`, `@variant`,
+  `@still` or `@ramp` line (`k #2b1d32  # outline`) is an error that names the comment and the line without it.
 - **Version line (optional):** a first line of `pxart 1`.
 
 ### Frames and animation

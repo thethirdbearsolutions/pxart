@@ -16,9 +16,8 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **A comment written at the end of a key, `pxart 1`, `@palette`, `@anim`, `@frame`, `@variant`, `@still` or `@ramp`
-  line now gets an error that says comments go on their own line,** and shows the line without it, instead of an error about grid rows or ids.
-  The rest of the file is checked as if the comment weren't there (PX-87).
+- **`check` and every other command now tell you plainly when a comment sits at the end of a key, `@anim`,
+  `@frame` or similar line,** and show the line without it; move the comment to its own line above (PX-87).
 
 ## 2026-12-08
 
