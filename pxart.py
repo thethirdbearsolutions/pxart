@@ -9609,9 +9609,12 @@ def cmd_dup(a):
         src_group = [f for f in doc.frames if f.group == src.group] if src.group else [src]
         anchor = same[-1] if same else src_group[-1]
     doc.frames.insert(doc.frames.index(anchor) + 1, new)
-    if doc.animated(new.group) and new.group not in doc.anims and src.group in doc.anims:  # not into a @still (PX-86)
-        doc.anims[new.group] = dict(doc.anims[src.group])
-        place_anim(doc, new.group)
+    if new.group and new.group not in doc.anims and src.group in doc.anims:
+        if new.group in doc.stills:  # a @still group takes no @anim line (PX-86); the copy keeps the pivot it had
+            new.pivot = doc.pivot(src)
+        else:
+            doc.anims[new.group] = dict(doc.anims[src.group])
+            place_anim(doc, new.group)
     note_suffix(a.o or doc.path)
     if stilled:
         print(said_stilled(stilled, a.o or doc.path))
@@ -9653,10 +9656,12 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False):
     if not after and at is None:
         same = [f for f in doc.frames if (f.id or "").startswith(new + "/")]
         anchor = (same or src)[-1]
-    placed = []
+    placed, unpinned = [], set()
     for g in dict.fromkeys(f.group for f in src):
         n = renamed_id(g, renames)
-        if g in doc.anims and n not in doc.anims and doc.animated(n):  # a @still group takes no @anim (PX-86)
+        if g in doc.anims and n not in doc.anims and n in doc.stills:  # a @still group takes no @anim (PX-86):
+            unpinned.add(g)  # its copies keep the pivot it gave them, below
+        elif g in doc.anims and n not in doc.anims:
             doc.anims[n] = dict(doc.anims[g])
             placed.append(n)
             said += [] if n in had else [f"added @anim {n}"]
@@ -9665,7 +9670,7 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False):
             said += [] if n in had else [f"added @still {n}"]
     at = doc.frames.index(anchor) + 1 if after or at is None else at
     for f in src:
-        c = Frame(renamed_id(f.id, renames), list(f.grid), f.ms, pivot=f.pivot)
+        c = Frame(renamed_id(f.id, renames), list(f.grid), f.ms, pivot=doc.pivot(f) if f.group in unpinned else f.pivot)
         doc.frames.insert(at, c)
         at += 1
         copies.append(c)

@@ -66,3 +66,27 @@ def test_frames_copy_to_renamed_into_a_still_group_adds_no_anim_line(tmp_path, c
     assert run("frames", f"{src}:walk", "--copy-to", dst, "--rename", "walk", "icons") == 0
     assert "@anim icons" not in dst.read_text() and "added @anim" not in capsys.readouterr().out
     assert run("check", dst) == 0
+
+
+def test_dup_from_a_still_group_into_another_keeps_the_groups_pivot(tmp_path, capsys):
+    """Review 1: a still group's @anim line can carry a pivot; with no @anim line for the copy's @still group, the
+    copied frames carry it themselves."""
+    p = tmp_path / "s.px"
+    p.write_text("pxart 1\nk #1b1420\n@anim icons pivot=1,1\n@still icons\n@still props\n@frame icons/sword\nkk\nkk\n"
+                 "@frame props/shield\nkk\nkk\n")
+    assert run("dup", f"{p}:icons/sword", "props/sword") == 0
+    doc = pxart.parse(p)
+    assert doc.pivot(doc.get("props/sword")) == (1, 1) and "props" not in doc.anims
+    p.write_text("pxart 1\nk #1b1420\n@anim icons pivot=1,1\n@still icons\n@still props\n@frame icons/sword\nkk\nkk\n"
+                 "@frame props/shield\nkk\nkk\n")
+    assert run("dup", f"{p}:icons", "props") == 0
+    doc = pxart.parse(p)
+    assert "props" not in doc.anims and doc.pivot(doc.get("props/sword")) == (1, 1)
+
+
+def test_still_star_keeps_copying_the_anim_line(tmp_path, capsys):
+    """Review 1: under '@still *' every group is a still, and dup copies the @anim line (its ms and pivot) as before."""
+    p = tmp_path / "g.px"
+    p.write_text("pxart 1\nk #1b1420\n@anim walk ms=120 pivot=0,1\n@still *\n@frame walk/0\nk.\n.k\n")
+    assert run("dup", f"{p}:walk/0", "run/0") == 0
+    assert pxart.parse(p).anims["run"]["pivot"] == (0, 1)

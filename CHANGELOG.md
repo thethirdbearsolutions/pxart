@@ -16,8 +16,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`dup`, and `frames --copy-to --rename`, of an animation's frames into a `@still` group (or `dup` onto a top-level
-  id) no longer write an `@anim` line for it,** so the copies stay stills with no stray timing line (PX-86).
+- **`dup` and `frames --copy-to` no longer write an `@anim` line for a `@still` group they copy animation frames
+  into** (or for `dup` onto a top-level id), so the copies stay stills with no stray timing line, and keep their
+  pivots (PX-86).
 
 ## 2026-12-08
 
