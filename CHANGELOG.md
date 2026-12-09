@@ -16,9 +16,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`compose -o` and `crop -o` into an existing file now bring the `@ramp` lines of the keys they copy,** with
-  those ramps' other keys, so `shade OUT --ramp @wood` works there too. With `--rekey`, a ramp's undrawn keys get free
-  letters when another layer or OUT has theirs in other colors, in a new file too (PX-85).
+- **`compose -o` and `crop -o` into an existing file now copy the `@ramp` lines (named shading ramps) of the colors
+  they bring in, with all of each ramp's keys,** so `shade --ramp` works on the result. `--rekey` gives a ramp's
+  other keys new letters when theirs are taken; without it, a new file now warns that it drops them (PX-85).
 
 ## 2026-12-08
 

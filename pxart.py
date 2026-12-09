@@ -8855,14 +8855,14 @@ def seed_palette(doc, layers, gone=None, used_only=False, vmap=None, owners=None
 
 
 def same_ramp(doc, name, d, ks=None):
-    """OUT (doc) has a ramp NAME of its own in the same colors, tone for tone, as d's (ks: d's keys for it)."""
+    """OUT (doc) has a ramp NAME (its own or imported) in the same colors, tone for tone, as d's (ks: d's keys)."""
     mine, have = d.resolved(), doc.resolved()
     ks = d.all_ramps().get(name) if ks is None else ks
-    out = doc.ramps.get(name)
+    out = doc.all_ramps().get(name)
     return bool(out and ks) and len(out) == len(ks) and all(have.get(a) == mine.get(b) for a, b in zip(out, ks))
 
 
-def seed_ramps(doc, docs, names, keep, gone, used_only=False, only=None, rekey_said=None):
+def seed_ramps(doc, docs, names, keep, gone, used_only=False, only=None, rekey_said=None, held=None):
     """A new OUT's @ramp lines: each layer file's own (and, when OUT doesn't import its @palette files, the ramps it
     imports), in layer order, with the comments above them, so 'shade OUT --ramp @NAME' works as it did on the layer.
     A ramp keeps the keys OUT has in that layer's colors (after --rekey's moves). A layer's own ramp wins over one of
@@ -8873,15 +8873,16 @@ def seed_ramps(doc, docs, names, keep, gone, used_only=False, only=None, rekey_s
     if keep:
         doc.shared_ramps = dict(docs[0].shared_ramps)
     have, said, whose = doc.resolved(), [], {}
-    if only is not None:
-        whose = {name: doc.path.name for name in doc.ramps}
+    if only is not None:  # OUT's own ramps and those its @palette imports stay its own
+        whose = {name: doc.path.name for name in doc.all_ramps()}
     for d in docs:
         mine, moved = d.resolved(), (gone or {}).get(id(d), ())
         theirs = {**({} if keep else d.shared_ramps), **d.ramps}
         if only is not None:
             theirs = {name: ks for name, ks in theirs.items() if name in only.get(id(d), ())}
         for name, ks in theirs.items():
-            got = [k for k in ks if k not in moved and k in have and have[k] == mine.get(k)]
+            got = [k for k in ks if k not in moved and k in have and have[k] == mine.get(k)
+                   and k not in (held or {}).get(id(d), ())]  # (held: OUT's variants color it otherwise)
             why = "--used-keys-only leaves out the keys the canvas doesn't draw" if used_only else \
                 "OUT has other colors for them, from other layers" if only is None else \
                 f"{doc.path.name} has other colors for those letters; {rekey_said} gives them keys of their own"
@@ -8891,9 +8892,11 @@ def seed_ramps(doc, docs, names, keep, gone, used_only=False, only=None, rekey_s
                 continue
             if same_ramp(doc, name, d, ks):  # OUT has this ramp already, under its own keys
                 continue
-            if name in doc.ramps:  # an earlier layer's: OUT keeps it
-                if doc.ramps[name] != got:
-                    said.append(f"@ramp {name} is {whose[name]}'s ({' '.join(doc.ramps[name])}), so 'shade --ramp "
+            if name in doc.ramps or (only is not None and name in doc.shared_ramps):  # an earlier layer's, or
+                # (an existing OUT) its own or its import's: OUT keeps it
+                theirs_now = doc.all_ramps()[name]
+                if theirs_now != got:
+                    said.append(f"@ramp {name} is {whose[name]}'s ({' '.join(theirs_now)}), so 'shade --ramp "
                                 f"@{name}' doesn't take {names[id(d)]}'s, {' '.join(got)} in OUT; a line '@ramp NAME "
                                 f"{' '.join(got)}' among OUT's keys adds it under another name")
                 continue
@@ -8936,7 +8939,9 @@ def cmd_compose(a):
             got = files.setdefault(lay.doc.path.resolve(), [[], [], set()])
             got[0].append(lay.doc)
             got[1].append(lay.frame)
-            got[2] |= set("".join(lay.frame.grid))
+            drawn = set("".join(lay.frame.grid))
+            got[2] |= drawn | {k for ks in lay.doc.all_ramps().values() if set(ks) & drawn for k in ks}  # a ramp's
+            # undrawn keys come with its drawn ones, so --rekey may name them (PX-85)
         unused = sorted(k for k in (only or set()) | set(asked) if not any(k in used for *_, used in files.values()))
         if unused:
             fail("E_SELECT", f"--rekey {a.rekey}: no layer draws with {' '.join(unused)}")
@@ -9261,25 +9266,30 @@ def compose(a, layers, dry=False, gone=None, vmap=None, notes=None, renamed=None
             c["keys"].append(k)
     # an existing OUT gains the ramps its layers' copied keys are in, with their other keys (PX-85): those OUT hasn't
     # got join it; those it has in other colors are a ramp's needed keys, which --rekey gives free ones (below)
-    ramped, rneed = {}, {}  # id(layer doc) -> those ramps' names; path -> {such a key: why its file needs it}
+    ramped, rneed, held = {}, {}, {}  # id(layer doc) -> those ramps' names; path -> {such a key: why its file
+    # needs it}; id(layer doc) -> the ramp keys OUT has otherwise (left out of the ramp: seed_ramps)
     if not fresh:
-        drew = {}
+        drew, claimed = {}, {}  # claimed: a ramp name -> the layer doc whose ramp OUT gains under it
         for n, (lay, *_) in enumerate(layers, 1):
             drew.setdefault(id(lay.doc), (lay.doc, set()))[1].update(landed[n])
+        owned = doc.all_ramps()  # OUT's own and imported ramps: a name it has stays its own
         for d, came in drew.values():
             ramps = {name: ks for name, ks in d.all_ramps().items() if set(ks) & came}
+            # nothing when OUT has this ramp already (the same colors, as from an earlier compose of this file)
+            ramps = {name: ks for name, ks in ramps.items() if not same_ramp(doc, name, d)}
             if not ramps:
                 continue
             ramped[id(d)] = list(ramps)
-            ramps = {name: ks for name, ks in ramps.items() if name not in doc.ramps}  # OUT's own name: a note only,
-            # or nothing when it's this ramp already (the same colors, as from an earlier compose of this file)
-            ramped[id(d)] = [name for name in ramped[id(d)] if not same_ramp(doc, name, d)]
-            rest = {k for ks in ramps.values() for k in ks if k not in came} - d.blanks() - {".", erase}
-            bad = clashes(doc, d, rest)
+            ramps = {name: ks for name, ks in ramps.items()  # OUT's name, or an earlier layer's: a note only
+                     if name not in owned and claimed.setdefault(name, d) is d}
+            rest = set() if getattr(a, "used_keys_only", False) else \
+                {k for ks in ramps.values() for k in ks if k not in came} - {".", erase}
+            bad = sorted(set(clashes(doc, d, rest, clear=True)) | set(vclashes(doc, d, rest, vmap, clear=True)))
+            held[id(d)] = set(bad)
             for k in bad:
                 rneed.setdefault(d.path.resolve(), (d, {}))[1][k] = [f"@ramp {name} lists it"
                                                                       for name, ks in ramps.items() if k in ks]
-            new = import_keys(doc, d, rest - set(bad), vmap)
+            new = import_keys(doc, d, rest - set(bad), vmap, clear=True)
             order = list(d.resolved())  # in their file's order, after the keys OUT had
             doc.palette = {**{k: c for k, c in doc.palette.items() if k not in new},
                            **{k: doc.palette[k] for k in sorted(new, key=order.index)}}
@@ -9393,7 +9403,8 @@ def compose(a, layers, dry=False, gone=None, vmap=None, notes=None, renamed=None
         names = {}
         for lay, _, _, label in layers:
             names.setdefault(id(lay.doc), label)
-        seed_ramps(doc, list(docs.values()), names, (), gone, only=ramped, rekey_said=rekey_said)
+        seed_ramps(doc, list(docs.values()), names, (), gone, getattr(a, "used_keys_only", False), only=ramped,
+                   rekey_said=rekey_said, held=held)
     if fresh:
         docs = list({lay.doc.path.resolve(): lay.doc for lay, *_ in layers}.values())  # one per file
         carry_notes(doc, docs, notes or {}, renamed or {}, owners, vmap)

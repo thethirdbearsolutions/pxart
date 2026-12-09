@@ -115,3 +115,56 @@ def test_a_second_copy_into_out_finds_the_ramp_it_brought_before(art, capsys):
     said = capsys.readouterr().out
     assert pxart.parse(out).ramps == first
     assert "@ramp stone" not in said and "lists it" not in said
+
+
+def test_review_transparent_key_stays_in_the_ramp(art, capsys):
+    """PR #70 review 1: a ramp's transparent key comes along, as for a new OUT."""
+    (art / "tr.px").write_text("pxart 1\nx transparent\ns #5070b0\nt #80a0e0\n@ramp fade x s t\n@frame g\ns.\nss\n")
+    assert run("compose", "tr.px@0,0", "--size", "2x2", "-o", "exist.px:gem", "--rekey") == 0
+    assert pxart.parse("exist.px").ramps["fade"] == ["x", "s", "t"]
+
+
+def test_review_outs_imported_ramp_of_that_name_stays(art, capsys):
+    """PR #70 review 2: a ramp OUT imports through @palette is OUT's, as its own lines are."""
+    (art / "pal2.px").write_text("pxart 1\nq #ff0000\nr #00ff00\n@ramp stone q r\n")
+    (art / "e.px").write_text("pxart 1\n@palette pal2.px\n@frame other\nqq\nrr\n")
+    assert run("compose", "crystal.px@0,0", "--size", "3x3", "-o", "e.px:gem", "--rekey") == 0
+    doc = pxart.parse("e.px")
+    assert doc.all_ramps()["stone"] == ["q", "r"] and "stone" not in doc.ramps
+    assert "@ramp stone is e.px's (q r)" in capsys.readouterr().out
+
+
+def test_review_a_key_out_colors_otherwise_at_night_moves(art, capsys):
+    """PR #70 review 3: an undrawn ramp key in OUT's base color but another variant color gets a key of its own."""
+    (art / "crv.px").write_text(CRYSTAL.replace("@frame", "@variant night\nS #101020\ns #202040\nt #303060\n"
+                                                         "T #404080\n@frame"))
+    (art / "e.px").write_text("pxart 1\nT #c0e0ff\na #00ff00\n@variant night\nT #ff00ff\na #008000\n@frame o\nTa\n")
+    assert run("compose", "crv.px@0,0", "--size", "3x3", "-o", "e.px:gem", "--rekey") == 0
+    doc = pxart.parse("e.px")
+    stone = doc.ramps["stone"]
+    assert "T" not in stone and doc.resolved("night")[stone[-1]] == pxart.parse("crv.px").resolved("night")["T"]
+
+
+def test_review_used_keys_only_brings_no_undrawn_keys(art, capsys):
+    """PR #70 review 4."""
+    assert run("compose", "crystal.px@0,0", "--size", "3x3", "-o", "exist.px:gem", "--used-keys-only") == 0
+    doc = pxart.parse("exist.px")
+    assert doc.ramps["stone"] == ["s"] and "T" not in doc.palette
+    assert "--used-keys-only leaves out" in capsys.readouterr().out
+
+
+def test_review_rekey_list_may_name_a_ramps_undrawn_key(art, capsys):
+    """PR #70 review 5."""
+    (art / "e.px").write_text("pxart 1\nS #ff0000\ns #00ff00\n@frame o\nSs\n")
+    assert run("compose", "crystal.px@0,0", "--size", "3x3", "-o", "e.px:gem", "--rekey", "s,S") == 0
+    doc = pxart.parse("e.px")
+    assert colors(doc, doc.ramps["stone"]) == colors(pxart.parse("crystal.px"), "SstT")
+
+
+def test_review_a_losing_ramps_undrawn_keys_stay_out(art, capsys):
+    """PR #70 review 6: an earlier layer's ramp of that name wins; the later one's undrawn keys aren't copied."""
+    (art / "rock.px").write_text("pxart 1\nX #555555\nY #777777\nZ #999999\n@ramp stone X Y Z\n@frame r\nX\n")
+    assert run("compose", "crystal.px@0,0", "rock.px@4,0", "--size", "6x3", "-o", "exist.px:gem", "--rekey") == 0
+    doc = pxart.parse("exist.px")
+    assert "Y" not in doc.palette and "Z" not in doc.palette
+    assert run("check", "--strict", "exist.px") in (0, 1) and "unused" not in capsys.readouterr().out
