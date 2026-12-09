@@ -1302,6 +1302,34 @@ KEY_HELP = "a palette key, or '.' to erase"
 FORMAT_VERSION = 1
 CLEAR = (0, 0, 0, 0)
 DEFAULT_MS = 100
+HEX_TOKEN = re.compile(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?")
+TRAILING = {"@anim": "E_BAD_ID", "@frame": "E_BAD_ID", "@still": "E_BAD_ID", "@variant": "E_BAD_ARG",
+            "@palette": "E_BAD_ARG", "@ramp": "E_BAD_ARG", "pxart": "E_BAD_ROW"}  # mostly the code the line got before
+
+
+def trailing_comment(s):
+    """A key, version, @palette, @anim, @frame, @variant, @still or @ramp line with a '#' comment after its value, which
+    the format doesn't allow (comments are whole lines): (the error code that line gets, the line without the comment,
+    the comment), else None. The comment is a word starting with # after the line's first two words (a key line's:
+    after its color, and not a slot's color after '|'), unless it is a color itself (#rrggbb, #rrggbbaa)."""
+    words = list(re.finditer(r"\S+", s))
+    toks = [w.group() for w in words]
+    if len(toks) < 3:
+        return None
+    if toks[0] in TRAILING:
+        code = TRAILING[toks[0]]
+    elif len(toks[0]) == 1 and (toks[1].startswith("#") or toks[1] == "transparent"):
+        code = "E_BAD_ROW"
+    else:
+        return None
+    at = next((i for i, t in enumerate(toks) if i > 1 and t.startswith("#") and not HEX_TOKEN.fullmatch(t)
+               and toks[i - 1] != "|"), None)  # a slot's colors follow '|', bad ones too (E_BAD_COLOR)
+    if at is None:
+        return None
+    i = words[at].start()
+    return code, s[:i].rstrip(), s[i:]
+
+
 # Keys: printable ASCII minus whitespace and chars with a job ('#' comment, '@' section,
 # '.' transparent) or that break XPM export ('"', '\').
 KEYS = [c for c in string.ascii_letters + string.digits + string.punctuation if c not in '#@."\\']
@@ -1865,6 +1893,10 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                 state = "header"
             (pending if started else doc.comments).append(line)
             continue
+        cut = trailing_comment(s) if state != "ext" or s.startswith("@") else None  # an unknown section's lines are its own
+        if cut:  # a comment after a line's value (PX-87): say so, then read the line without it
+            code, s, said = cut
+            err(code, f"a comment can't follow a line's value: put {said!r} on its own line above {s!r}", n)
         if not started and re.match(r"^pxart\s+\S+$", s):
             started = True
             keep("version")
