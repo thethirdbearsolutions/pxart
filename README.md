@@ -340,7 +340,10 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   shared `@palette` re-pointed when they all import the same one, so a later `shade` ramp
   finds its keys, or with `--used-keys-only` only the keys its frame uses; it also gets the layers' `@ramp`
   lines, following `--rekey` (when two layers give one name different keys, the first layer's wins and a
-  note says so); and it gets the
+  note says so), and `--rekey` gives a ramp's undrawn keys free ones when other layers have their letters in other
+  colors; an existing OUT gains the ramps of the keys copied into it, with those ramps' other keys (one whose
+  letter OUT has in another color is left out with a note, or gets a free key with `--rekey`), but not a ramp
+  whose name OUT already has; and a new OUT gets the
   comments on their key and `@variant` lines, each naming its file when there are several
   (`from keeper.px's @variant night, dusk here`; a `@variant`'s names only the files whose
   variant lines gave it keys, `the rest from pal.px's night`, and a line
@@ -369,7 +372,7 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   q, with a `WARNING` where their variant colors differ; `--rekey girl.px:T=V` is for one
   source file's T only; a color two files share, alike in every variant, keeps the one key
   it got first), `dup` (copy a frame; or a group, `dup hero.px:walk/right walk/left`, with its frames' timing and pivots and its
-  `@anim` line; `flip hero.px:walk/left -o hero.px:walk/right` copies a group and flips the copy in one step, as
+  `@anim` line, except into a `@still` group, whose copies keep their pivots on their `@frame` lines; `flip hero.px:walk/left -o hero.px:walk/right` copies a group and flips the copy in one step, as
   `rotate` and `transpose` turn one; onto a group or frame that exists, `--replace` puts the copy in its place), `anim-set` (timing), `palette
   --add` (with `--variant night` it sets keys in that variant, making it if needed;
   `--variant night --keep l,g` lets keys inherit the base colors; `--variant night

@@ -19,6 +19,14 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 - **`check` and every other command now tell you plainly when a comment sits at the end of a key, `@anim`,
   `@frame` or similar line,** and show the line without it; move the comment to its own line above (PX-87).
 
+- **`dup` and `frames --copy-to` no longer write an `@anim` line for a `@still` group they copy animation frames
+  into** (or for `dup` onto a top-level id), so the copies stay stills with no stray timing line, and keep their
+  pivots (PX-86).
+
+- **`compose -o` and `crop -o` into an existing file now copy the `@ramp` lines (named shading ramps) of the colors
+  they bring in, with all of each ramp's keys,** so `shade --ramp` works on the result. `--rekey` gives a ramp's
+  other keys new letters when theirs are taken; without it, a new file now warns that it drops them (PX-85).
+
 ## 2026-12-08
 
 ### Added
