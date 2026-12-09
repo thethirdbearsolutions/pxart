@@ -6197,10 +6197,11 @@ def frames_copy(a, doc, sel, picked):
         n = renamed_id(g, renames, group=True)
         if n not in landed:  # no copy lands in it: its @anim or @still line would name a group with no frames
             continue
-        if g in doc.anims and n not in dst.anims:
+        if g in doc.anims and n not in dst.anims and dst.animated(n):  # a @still group takes no @anim (PX-86)
             dst.anims[n] = dict(doc.anims[g])
             said.append(f"added @anim {n}")
-        elif g in doc.anims and any(doc.anims[g].get(k) != dst.anims[n].get(k) for k in ("direction", "repeat")):
+        elif g in doc.anims and n in dst.anims and \
+                any(doc.anims[g].get(k) != dst.anims[n].get(k) for k in ("direction", "repeat")):
             print(f"note: {dpath}'s @anim {n} stays (direction and repeat are the group's)")
         if doc.still(g) and not dst.still(n):
             dst.stills.append(n)
@@ -9608,7 +9609,7 @@ def cmd_dup(a):
         src_group = [f for f in doc.frames if f.group == src.group] if src.group else [src]
         anchor = same[-1] if same else src_group[-1]
     doc.frames.insert(doc.frames.index(anchor) + 1, new)
-    if new.group and new.group not in doc.anims and src.group in doc.anims:
+    if doc.animated(new.group) and new.group not in doc.anims and src.group in doc.anims:  # not into a @still (PX-86)
         doc.anims[new.group] = dict(doc.anims[src.group])
         place_anim(doc, new.group)
     note_suffix(a.o or doc.path)
@@ -9655,7 +9656,7 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False):
     placed = []
     for g in dict.fromkeys(f.group for f in src):
         n = renamed_id(g, renames)
-        if g in doc.anims and n not in doc.anims:
+        if g in doc.anims and n not in doc.anims and doc.animated(n):  # a @still group takes no @anim (PX-86)
             doc.anims[n] = dict(doc.anims[g])
             placed.append(n)
             said += [] if n in had else [f"added @anim {n}"]
