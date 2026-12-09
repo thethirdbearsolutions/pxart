@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-09
+
+### Fixed
+
+- **A comment written at the end of a key, `pxart 1`, `@palette`, `@anim`, `@frame`, `@variant`, `@still` or `@ramp`
+  line now gets an error that says comments go on their own line,** and shows the line without it, instead of an error about grid rows or ids.
+  The rest of the file is checked as if the comment weren't there (PX-87).
+
 ## 2026-12-08
 
 ### Added
