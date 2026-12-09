@@ -16,6 +16,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
+- **`dup` and `frames --copy-to` no longer write an `@anim` line for a `@still` group they copy animation frames
+  into** (or for `dup` onto a top-level id), so the copies stay stills with no stray timing line, and keep their
+  pivots (PX-86).
+
 - **`compose -o` and `crop -o` into an existing file now copy the `@ramp` lines (named shading ramps) of the colors
   they bring in, with all of each ramp's keys,** so `shade --ramp` works on the result. `--rekey` gives a ramp's
   other keys new letters when theirs are taken; without it, a new file now warns that it drops them (PX-85).
