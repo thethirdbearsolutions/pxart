@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-09
+
+### Fixed
+
+- **`compose -o` and `crop -o` into an existing file now bring the `@ramp` lines of the keys they copy,** with
+  those ramps' other keys, so `shade OUT --ramp @wood` works there too. With `--rekey`, a ramp's undrawn keys get free
+  letters when another layer or OUT has theirs in other colors, in a new file too (PX-85).
+
 ## 2026-12-08
 
 ### Added

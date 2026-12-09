@@ -23850,8 +23850,9 @@ def test_help_all_does_not_grow(capsys):
     # 78112 with check's note on a key that draws as an imported key of another letter (PX-82), in a line.
     # 78209 with check's note on an ms= in no animation (PX-83), in two lines.
     # 78272 with compose's note that check's unused keys skip a @ramp's (PX-84), in a line.
+    # 78324 with compose's rule that an existing OUT gains its layers' ramps (PX-85), in a clause.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78272
+    assert len(capsys.readouterr().out.encode()) <= 78324
 
 
 def test_help_says_each_shared_rule_once():

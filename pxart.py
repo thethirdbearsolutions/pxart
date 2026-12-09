@@ -509,7 +509,7 @@ EDITING (writes .px; -o defaults to editing the input in place)
           (for shade ramps). When every layer imports the same @palette file, OUT imports it
           too; else its keys (and ramps) become lines.
         - An existing OUT keeps its own palette, @palette and variants; each layer's keys join
-          it.
+          it, with their @ramp lines and those ramps' other keys.
         - Variants merge by name: OUT's night colors each layer's pixels as that layer's own
           file's night does, and a layer whose file has no night stays at its base colors in
           it. --variant-map dusk=night reads another name as OUT's dusk.
@@ -8586,7 +8586,7 @@ def listed(items, most=3):
 def special_keys(d):
     """The keys of d's file that losing would cost something: {key: why}. Its frames draw with them, or a variant
     treats them on purpose: lists them in their base color (a lamp kept lit), or leaves them alone while it recolors
-    most of the other keys (a glow left out of the dark)."""
+    most of the other keys (a glow left out of the dark), or a @ramp lists them (a shading tone)."""
     base, why, drawn, blank = d.resolved(), {}, {}, d.blanks()
     for f in d.frames:
         for k in dict.fromkeys("".join(f.grid)):
@@ -8603,6 +8603,7 @@ def special_keys(d):
                 says.append(f"@variant {n} relists it unchanged")
             elif k not in over and 2 * recolored > len(base) - 2:  # not counting '.' and k itself
                 says.append(f"@variant {n} keeps it while it recolors most keys")
+        says += [f"@ramp {name} lists it" for name, ks in d.all_ramps().items() if k in ks]  # shade's tones (PX-85)
         if says:
             why[k] = says
     return why
@@ -8853,25 +8854,42 @@ def seed_palette(doc, layers, gone=None, used_only=False, vmap=None, owners=None
     return left, whose
 
 
-def seed_ramps(doc, docs, names, keep, gone, used_only=False):
+def same_ramp(doc, name, d, ks=None):
+    """OUT (doc) has a ramp NAME of its own in the same colors, tone for tone, as d's (ks: d's keys for it)."""
+    mine, have = d.resolved(), doc.resolved()
+    ks = d.all_ramps().get(name) if ks is None else ks
+    out = doc.ramps.get(name)
+    return bool(out and ks) and len(out) == len(ks) and all(have.get(a) == mine.get(b) for a, b in zip(out, ks))
+
+
+def seed_ramps(doc, docs, names, keep, gone, used_only=False, only=None, rekey_said=None):
     """A new OUT's @ramp lines: each layer file's own (and, when OUT doesn't import its @palette files, the ramps it
     imports), in layer order, with the comments above them, so 'shade OUT --ramp @NAME' works as it did on the layer.
     A ramp keeps the keys OUT has in that layer's colors (after --rekey's moves). A layer's own ramp wins over one of
     that name OUT imports, as it did in the layer; a name an earlier layer gives other keys keeps those, and a note
-    says which were left out, as does one for a ramp that lost keys."""
+    says which were left out, as does one for a ramp that lost keys. only {id(layer doc): ramp names}: an existing
+    OUT (PX-85), which gains just those ramps (the ones its layers' copied keys are in), after its own ramps of those
+    names, with a note for each it gains; rekey_said: the --rekey that gives its left-out keys keys of their own."""
     if keep:
         doc.shared_ramps = dict(docs[0].shared_ramps)
     have, said, whose = doc.resolved(), [], {}
+    if only is not None:
+        whose = {name: doc.path.name for name in doc.ramps}
     for d in docs:
         mine, moved = d.resolved(), (gone or {}).get(id(d), ())
         theirs = {**({} if keep else d.shared_ramps), **d.ramps}
+        if only is not None:
+            theirs = {name: ks for name, ks in theirs.items() if name in only.get(id(d), ())}
         for name, ks in theirs.items():
             got = [k for k in ks if k not in moved and k in have and have[k] == mine.get(k)]
             why = "--used-keys-only leaves out the keys the canvas doesn't draw" if used_only else \
-                "OUT has other colors for them, from other layers"
+                "OUT has other colors for them, from other layers" if only is None else \
+                f"{doc.path.name} has other colors for those letters; {rekey_said} gives them keys of their own"
             if not got:
                 said.append(f"{names[id(d)]}'s @ramp {name} ({' '.join(ks)}) is left out: none of its keys are OUT's "
                             f"in its colors ({why})")
+                continue
+            if same_ramp(doc, name, d, ks):  # OUT has this ramp already, under its own keys
                 continue
             if name in doc.ramps:  # an earlier layer's: OUT keeps it
                 if doc.ramps[name] != got:
@@ -8885,7 +8903,11 @@ def seed_ramps(doc, docs, names, keep, gone, used_only=False):
             lead = d.lead.get(("ramp", name))
             if lead and name in d.ramps:
                 doc.lead[("ramp", name)] = list(lead)
-            if got != list(ks):
+            if only is not None:
+                lost = [k for k in ks if k not in got]
+                said.append(f"gains {names[id(d)]}'s @ramp {name} ({' '.join(got)})" + (
+                    f", without {' '.join(lost)} ({why})" if lost else ""))
+            elif got != list(ks):
                 said.append(f"{names[id(d)]}'s @ramp {name} keeps {' '.join(got)}, not "
                             f"{' '.join(k for k in ks if k not in got)} ({why})")
     for line in said:
@@ -9237,9 +9259,33 @@ def compose(a, layers, dry=False, gone=None, vmap=None, notes=None, renamed=None
             if (n, label, lay.doc) not in c["layers"]:
                 c["layers"].append((n, label, lay.doc))
             c["keys"].append(k)
+    # an existing OUT gains the ramps its layers' copied keys are in, with their other keys (PX-85): those OUT hasn't
+    # got join it; those it has in other colors are a ramp's needed keys, which --rekey gives free ones (below)
+    ramped, rneed = {}, {}  # id(layer doc) -> those ramps' names; path -> {such a key: why its file needs it}
+    if not fresh:
+        drew = {}
+        for n, (lay, *_) in enumerate(layers, 1):
+            drew.setdefault(id(lay.doc), (lay.doc, set()))[1].update(landed[n])
+        for d, came in drew.values():
+            ramps = {name: ks for name, ks in d.all_ramps().items() if set(ks) & came}
+            if not ramps:
+                continue
+            ramped[id(d)] = list(ramps)
+            ramps = {name: ks for name, ks in ramps.items() if name not in doc.ramps}  # OUT's own name: a note only,
+            # or nothing when it's this ramp already (the same colors, as from an earlier compose of this file)
+            ramped[id(d)] = [name for name in ramped[id(d)] if not same_ramp(doc, name, d)]
+            rest = {k for ks in ramps.values() for k in ks if k not in came} - d.blanks() - {".", erase}
+            bad = clashes(doc, d, rest)
+            for k in bad:
+                rneed.setdefault(d.path.resolve(), (d, {}))[1][k] = [f"@ramp {name} lists it"
+                                                                      for name, ks in ramps.items() if k in ks]
+            new = import_keys(doc, d, rest - set(bad), vmap)
+            order = list(d.resolved())  # in their file's order, after the keys OUT had
+            doc.palette = {**{k: c for k, c in doc.palette.items() if k not in new},
+                           **{k: doc.palette[k] for k in sorted(new, key=order.index)}}
     # where --rekey would move keys, chosen once for the whole compose so no two collide: each file's keys of another
-    # color, then keys whose variants clash, then needed keys a new OUT would leave out; the E_KEY_CONFLICT lines
-    # offer the same moves --rekey makes
+    # color, then keys whose variants clash, then needed keys a new OUT would leave out (or an existing OUT's ramps
+    # couldn't take); the E_KEY_CONFLICT lines offer the same moves --rekey makes
     have, found, whys = doc.resolved(), {}, {}
     taken = set(have) | {k for lay, *_ in layers for k in lay.doc.resolved()}
     given, onames = {}, variant_names(doc)  # a color that looks the same in every variant keeps one new key
@@ -9265,6 +9311,12 @@ def compose(a, layers, dry=False, gone=None, vmap=None, notes=None, renamed=None
         needs = special_keys(d)
         if k in needs and found.get(path, {}) is not None and k not in found.get(path, {}):
             moves = new_keys([k], d.resolved(), have, taken, fits_in(doc, d, vmap), given, looks(d)) or {}
+            found.setdefault(path, {}).update(moves)
+            whys.setdefault(path, {}).update({k: ("needed", needs[k]) for k in moves})
+    for path, (d, needs) in rneed.items():
+        if found.get(path, {}) is not None:
+            moves = new_keys([k for k in sorted(needs) if k not in found.get(path, {})], d.resolved(), have, taken,
+                             fits_in(doc, d, vmap), given, looks(d)) or {}
             found.setdefault(path, {}).update(moves)
             whys.setdefault(path, {}).update({k: ("needed", needs[k]) for k in moves})
     if clashed:  # one line per file, covering every layer of it
@@ -9336,6 +9388,12 @@ def compose(a, layers, dry=False, gone=None, vmap=None, notes=None, renamed=None
         print(line)
     for line in grouped_notes(opath, said + [undrawn]) if grouped else [undrawn] if undrawn else []:
         print(line)
+    if ramped:  # an existing OUT gains its layers' ramps (PX-85), as a new one gets them in seed_palette
+        docs = {id(lay.doc): lay.doc for lay, *_ in layers if id(lay.doc) in ramped}
+        names = {}
+        for lay, _, _, label in layers:
+            names.setdefault(id(lay.doc), label)
+        seed_ramps(doc, list(docs.values()), names, (), gone, only=ramped, rekey_said=rekey_said)
     if fresh:
         docs = list({lay.doc.path.resolve(): lay.doc for lay, *_ in layers}.values())  # one per file
         carry_notes(doc, docs, notes or {}, renamed or {}, owners, vmap)
