@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-10
+
+### Fixed
+
+- **`dup` and `flip`/`rotate -o FILE:GROUP` with `--replace` onto a group marked `@still` (such as `icons`) keep it
+  still.** The copies land as stills, with a note, instead of the group quietly becoming an animation; one frame
+  copied over a still frame drops its `ms` and keeps its anchor point (`pivot`) the same way (PX-88).
+
 ## 2026-12-09
 
 ### Fixed

@@ -9697,7 +9697,10 @@ def cmd_dup(a):
             fail("E_BAD_ARG", f"--replace puts the copy where {a.new!r} is; drop --after, or move it after: "
                  f"frames {doc.path} --move {a.new} --after ID")
         doc.frames[doc.frames.index(old)] = new
+        stilled = [as_still(new, doc, src, doc)] if doc.animated(src.group) and not doc.animated(new.group) else []
         note_suffix(a.o or doc.path)
+        if stilled:  # into a @still group, as a copy without --replace lands (PX-88)
+            print(said_stilled(stilled, a.o or doc.path))
         print(write_doc(doc, a.o), "frame", a.new, "(replaced the frame it had)")
         return
     stilled = [as_still(new, doc, src, doc)] if doc.animated(src.group) and not doc.animated(new.group) else []
@@ -9726,8 +9729,8 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False):
     """dup FILE:GROUP NEWGROUP: every frame under GROUP copied under NEWGROUP (walk/right/0 -> walk/left/0), with its
     ms and pivot, and the @anim and @still lines of GROUP and the groups under it, placed as dup places a frame: after
     NEWGROUP's last frame, else after GROUP's (or --after ID). replace: NEWGROUP's frames (and their @anim/@still lines)
-    go first, and the copies take their place. how: the command, for E_DUP_FRAME. Returns (what it did, for the line;
-    the copies)."""
+    go first, and the copies take their place; a @still line of a group the copies land in stays (PX-88). how: the
+    command, for E_DUP_FRAME. Returns (what it did, for the line; the copies)."""
     if not ID_RE.match(new):
         fail("E_BAD_ID", f"can't use {new!r} as the new group (ids are paths of letters, digits, _ - and .)")
     if new == group or new.startswith(group + "/"):
@@ -9753,7 +9756,8 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False):
         groups = set(doc.groups())
         for f in old:
             doc.frames.remove(f)
-        drop_orphans(doc, groups - set(doc.groups()))
+        landing = {renamed_id(f.group, renames) for f in src}  # a @still line the copies land under stays (PX-88)
+        drop_orphans(doc, {g for g in groups - set(doc.groups()) if not (g in doc.stills and g in landing)})
     if not after and at is None:
         same = [f for f in doc.frames if (f.id or "").startswith(new + "/")]
         anchor = (same or src)[-1]
@@ -15144,7 +15148,7 @@ USED_HELP = "a new OUT gets only the keys the frame uses (default: the sources' 
 TINT_A = "#ff4060a0"  # onion draws A as a silhouette in this translucent red
 REKEY_HELP = ("give keys that clash with OUT's colors free keys in OUT only; the source files stay as they are. "
               "KEYS: only these ('o,r'), or KEY=OUTKEY to use OUT's key ('k=j,n=q')")
-REPLACE_HELP = "with -o FILE:NEWGROUP: NEWGROUP's frames go first, and the copy takes their place"
+REPLACE_HELP = "with -o FILE:NEWGROUP: NEWGROUP's frames go first, and the copy takes their place (a @still one stays still)"
 VMAP_HELP = "OUT's variant NAME takes each source's first of NAME, V1, V2 (repeatable)"
 
 
@@ -15448,7 +15452,7 @@ def parser(describe=True):
                    help=f"every note in full (more than {GROUP_NOTES} of them are otherwise put in short, a line per kind)")
     p = sub.add_parser("dup"); p.add_argument("src"); p.add_argument("new", nargs="?"); p.add_argument("-o")
     p.add_argument("--after")
-    p.add_argument("--replace", action="store_true", help="NEWID (or NEWGROUP's frames) exists: the copy replaces it")
+    p.add_argument("--replace", action="store_true", help="NEWID (or NEWGROUP's frames) exists: the copy replaces it (into a @still group, as stills)")
     p = sub.add_parser("anim-set"); p.add_argument("target"); p.add_argument("settings", nargs="*"); p.add_argument("-o")
     g = p.add_mutually_exclusive_group(); g.add_argument("--still", action="store_true", help="add '@still GROUP'")
     g.add_argument("--no-still", action="store_true", help="remove '@still GROUP'")
