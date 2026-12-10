@@ -28388,11 +28388,14 @@ def test_flip_replace_of_a_group_holding_the_source_is_an_error(tmp_path, capsys
     assert "E_BAD_ARG" in err and "inside it" in err and p.read_text() == BUGS
 
 
-def test_flip_replace_drops_the_stale_groups_still_line(tmp_path, capsys):
+def test_flip_replace_onto_a_still_group_keeps_its_still_line(tmp_path, capsys):
+    """The copies land under ui, so its @still line isn't stale: they land as stills, as a copy into ui without
+    --replace does (PX-88; this test said the opposite before PX-86 made that the rule)."""
     p = write(tmp_path, "b.px", BUGS)
     assert run("flip", f"{p}:fly/right", "-o", f"{p}:ui", "--replace") == 0
     d = pxart.parse(p)
-    assert "ui" not in d.stills and "ui" in d.anims and d.get("ui/0").grid == ["..jk", "...k"]
+    assert "ui" in d.stills and "ui" not in d.anims and d.get("ui/0").grid == ["..jk", "...k"]
+    assert d.get("ui/1").ms is None and "as stills (@still ui)" in capsys.readouterr().out
 
 
 def test_rotate_into_a_copy(tmp_path, capsys):

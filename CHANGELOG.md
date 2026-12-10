@@ -12,6 +12,15 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-10
+
+### Fixed
+
+- **Replacing the frames of a still-image group (`icons/...`, marked `@still`) with copies of an animation's
+  frames no longer turns it into an animation.** This covers `dup --replace`, and `flip` or `rotate` copying into
+  the group (`-o FILE:icons --replace`). The copies become stills, with a note: they lose their frame duration
+  (`ms`) and keep their anchor point (`pivot`) (PX-88).
+
 ## 2026-12-09
 
 ### Fixed

@@ -6275,7 +6275,7 @@ def as_still(new, doc, f, dst):
     (new id, the ms it had, the pivot it keeps, why it's a still)."""
     new.ms, new.pivot = None, doc.pivot(f)
     why = "a top-level id" if not new.group else f"@still {new.group}" if new.group in dst.stills else "@still *"
-    return new.id, doc.ms(f), new.pivot, why
+    return new.id, doc.ms(f), new, why
 
 
 def said_stilled(stilled, dpath):
@@ -6283,7 +6283,8 @@ def said_stilled(stilled, dpath):
     ms=140 goes (stills have no timing); pivot 8,15 kept'."""
     many = len(stilled) > 1
     whys = list(dict.fromkeys(w for *_, w in stilled))
-    pivots = [f"{fmt_setting(p)}" for _, _, p, _ in stilled if p]
+    pivots = [fmt_setting(c.pivot) for _, _, c, _ in stilled if c.pivot]  # as written; once when every copy shares it
+    pivots = pivots[:1] if len(set(pivots)) == 1 and len(pivots) == len(stilled) else pivots
     return (f"note: {', '.join(i for i, *_ in stilled)} land{'' if many else 's'} in {dpath} as "
             f"{'stills' if many else 'a still'} "
             f"({', '.join(whys)}): {'their' if many else 'its'} ms="
@@ -6667,6 +6668,7 @@ def copy_target(a):
     """flip, rotate, transpose: edit_target, or with -o FILE:NEWGROUP a copy of FILE:GROUP within FILE (dup_group; with
     --replace over NEWGROUP's frames) as the frames to edit. (doc, frames, where to write, what the copy did)."""
     opath, osel = split_sel(a.o) if a.o else (None, None)
+    a.stilled = []  # copies landing as stills: noted once their pivots have moved (PX-88)
     turn = f" {a.angle}" if a.cmd == "rotate" else ""
     if osel is None:
         if a.replace:
@@ -6690,7 +6692,8 @@ def copy_target(a):
             fail("E_BAD_ARG", f"-o {a.o}: {a.cmd} into a copy takes a group (FILE:GROUP); " + (
                 f"{sel} is a frame and a group: {path}:{sel}/ is the group alone" if kids else
                 f"for one frame, dup it first: dup {path}:{sel} NEWID, then {a.cmd} {path}:NEWID{turn}"))
-    said, frames = dup_group(doc, sel, osel, how=f"{a.cmd} {a.file}{turn} -o {a.o}", replace=a.replace)
+    said, frames = dup_group(doc, sel, osel, how=f"{a.cmd} {a.file}{turn} -o {a.o}", replace=a.replace,
+                             stills=a.stilled)
     return doc, frames, doc.path, said
 
 
@@ -6701,6 +6704,8 @@ def cmd_flip(a):
     mirrored_pivots(doc, frames, "y" if a.v else "x")
     for f in frames:
         f.grid = f.grid[::-1] if a.v else [r[::-1] for r in f.grid]
+    if a.stilled:
+        print(said_stilled(a.stilled, out))
     print("; ".join(said + [write_doc(doc, out)]))
 
 
@@ -6750,6 +6755,8 @@ def turn(a, how):
     now = {k: next(n for n, v in LIGHTS.items() if v == vec(*LIGHTS[k])) for k in ("nw", "ne")}
     light = f"a top-left light is now {names[now['nw']]} (--light {now['nw']})" if now["nw"] != "nw" else \
         f"a top-left light stays top-left, a top-right one is now {names[now['ne']]} (--light {now['ne']})"
+    if a.stilled:
+        print(said_stilled(a.stilled, out))
     msg = write_doc(doc, out)
     if not msg.startswith("no change"):
         print(f"note: the shading turned with the pixels ({light}); re-light with 'shade' and 'outline --selective'")
@@ -9697,7 +9704,10 @@ def cmd_dup(a):
             fail("E_BAD_ARG", f"--replace puts the copy where {a.new!r} is; drop --after, or move it after: "
                  f"frames {doc.path} --move {a.new} --after ID")
         doc.frames[doc.frames.index(old)] = new
+        stilled = [as_still(new, doc, src, doc)] if doc.animated(src.group) and not doc.animated(new.group) else []
         note_suffix(a.o or doc.path)
+        if stilled:  # into a @still group, as a copy without --replace lands (PX-88)
+            print(said_stilled(stilled, a.o or doc.path))
         print(write_doc(doc, a.o), "frame", a.new, "(replaced the frame it had)")
         return
     stilled = [as_still(new, doc, src, doc)] if doc.animated(src.group) and not doc.animated(new.group) else []
@@ -9722,12 +9732,13 @@ def cmd_dup(a):
     print(write_doc(doc, a.o), "frame", a.new)
 
 
-def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False):
+def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False, stills=None):
     """dup FILE:GROUP NEWGROUP: every frame under GROUP copied under NEWGROUP (walk/right/0 -> walk/left/0), with its
     ms and pivot, and the @anim and @still lines of GROUP and the groups under it, placed as dup places a frame: after
     NEWGROUP's last frame, else after GROUP's (or --after ID). replace: NEWGROUP's frames (and their @anim/@still lines)
-    go first, and the copies take their place. how: the command, for E_DUP_FRAME. Returns (what it did, for the line;
-    the copies)."""
+    go first, and the copies take their place; a @still line of a group the copies land in stays (PX-88). how: the
+    command, for E_DUP_FRAME. stills: a list to put the stills note's entries in, for a caller that moves the copies'
+    pivots first (else it prints here). Returns (what it did, for the line; the copies)."""
     if not ID_RE.match(new):
         fail("E_BAD_ID", f"can't use {new!r} as the new group (ids are paths of letters, digits, _ - and .)")
     if new == group or new.startswith(group + "/"):
@@ -9753,7 +9764,8 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False):
         groups = set(doc.groups())
         for f in old:
             doc.frames.remove(f)
-        drop_orphans(doc, groups - set(doc.groups()))
+        landing = {renamed_id(f.group, renames) for f in src}  # a @still line the copies land under stays (PX-88)
+        drop_orphans(doc, {g for g in groups - set(doc.groups()) if not (g in doc.stills and g in landing)})
     if not after and at is None:
         same = [f for f in doc.frames if (f.id or "").startswith(new + "/")]
         anchor = (same or src)[-1]
@@ -9781,7 +9793,9 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False):
         place_anim(doc, n)
     if old:  # a replaced id that no copy took leaves its blank lines to the next line
         keep_spacing(doc, lines - {x for x, _, _ in doc.lines()})
-    if stilled:
+    if stills is not None:
+        stills += stilled
+    elif stilled:
         print(said_stilled(stilled, dpath or doc.path))
     return [f"copied {group} ({len(src)} frame{'s' * (len(src) != 1)}) as {new}"
             + (f", replacing its {len(old)} frame{'s' * (len(old) != 1)}" if old else "")] + said, copies
@@ -15144,7 +15158,7 @@ USED_HELP = "a new OUT gets only the keys the frame uses (default: the sources' 
 TINT_A = "#ff4060a0"  # onion draws A as a silhouette in this translucent red
 REKEY_HELP = ("give keys that clash with OUT's colors free keys in OUT only; the source files stay as they are. "
               "KEYS: only these ('o,r'), or KEY=OUTKEY to use OUT's key ('k=j,n=q')")
-REPLACE_HELP = "with -o FILE:NEWGROUP: NEWGROUP's frames go first, and the copy takes their place"
+REPLACE_HELP = "with -o FILE:NEWGROUP: NEWGROUP's frames go first, and the copy takes their place (a @still one stays still)"
 VMAP_HELP = "OUT's variant NAME takes each source's first of NAME, V1, V2 (repeatable)"
 
 
@@ -15448,7 +15462,7 @@ def parser(describe=True):
                    help=f"every note in full (more than {GROUP_NOTES} of them are otherwise put in short, a line per kind)")
     p = sub.add_parser("dup"); p.add_argument("src"); p.add_argument("new", nargs="?"); p.add_argument("-o")
     p.add_argument("--after")
-    p.add_argument("--replace", action="store_true", help="NEWID (or NEWGROUP's frames) exists: the copy replaces it")
+    p.add_argument("--replace", action="store_true", help="NEWID (or NEWGROUP's frames) exists: the copy replaces it (into a @still group, as stills)")
     p = sub.add_parser("anim-set"); p.add_argument("target"); p.add_argument("settings", nargs="*"); p.add_argument("-o")
     g = p.add_mutually_exclusive_group(); g.add_argument("--still", action="store_true", help="add '@still GROUP'")
     g.add_argument("--no-still", action="store_true", help="remove '@still GROUP'")
