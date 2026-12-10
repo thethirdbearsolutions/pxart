@@ -373,7 +373,7 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   source file's T only; a color two files share, alike in every variant, keeps the one key
   it got first), `dup` (copy a frame; or a group, `dup hero.px:walk/right walk/left`, with its frames' timing and pivots and its
   `@anim` line, except into a `@still` group, whose copies keep their pivots on their `@frame` lines; `flip hero.px:walk/left -o hero.px:walk/right` copies a group and flips the copy in one step, as
-  `rotate` and `transpose` turn one; onto a group or frame that exists, `--replace` puts the copy in its place, and a `@still` group stays still), `anim-set` (timing), `palette
+  `rotate` and `transpose` turn one; onto a group or frame that exists, `--replace` puts the copy in its place, and a `@still` group stays still; an animation takes the copied `@anim` line (or none, if the copied group has none), with a note and the `anim-set` command that puts its own line back), `anim-set` (timing), `palette
   --add` (with `--variant night` it sets keys in that variant, making it if needed;
   `--variant night --keep l,g` lets keys inherit the base colors; `--variant night
   --derive-from base --darken 0.35 --tint '#10183060' --keep-lit y,W` builds a whole night

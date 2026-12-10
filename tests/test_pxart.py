@@ -28440,7 +28440,10 @@ def test_dup_group_onto_existing_suggests_replace(tmp_path, capsys):
 def test_dup_group_replace(tmp_path, capsys):
     p = write(tmp_path, "b.px", STALE)
     assert run("dup", f"{p}:fly/right", "fly/left", "--replace") == 0
-    assert capsys.readouterr().out == f"copied fly/right (2 frames) as fly/left, replacing its 3 frames; wrote {p}\n"
+    assert capsys.readouterr().out == (  # fly/left's own ms=50 pivot=0,0 go, and a note says how to put them back
+        f"note: --replace replaced fly/left's own @anim settings (ms=50 pivot=0,0) with the copy's; to put its @anim "
+        f"line back as it was: pxart anim-set {p}:fly/left ms=50 pivot=0,0\n"
+        f"copied fly/right (2 frames) as fly/left, replacing its 3 frames; wrote {p}\n")
     d = pxart.parse(p)
     assert d.get("fly/left/0").grid == d.get("fly/right/0").grid and d.anims["fly/left"] == d.anims["fly/right"]
     assert d.get("fly/left/2") is None
