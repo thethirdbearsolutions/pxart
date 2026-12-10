@@ -16,14 +16,14 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`dup --replace` over an animation, and `flip`, `rotate` or `transpose` copying over one (`-o FILE:run
-  --replace`), now tell you when the animation's own timing (speed, direction, repeats, anchor point) was replaced or
-  removed,** and print the `anim-set` command that puts it back as it was (PX-89).
+- **When `dup --replace` copies one animation's frames over another, pxart now names the timing the replaced
+  animation lost** (speed, direction, repeats, anchor point) and prints the `anim-set` command that restores it. The
+  replaced animation still takes the copied animation's timing. `flip`, `rotate` and `transpose` copying with `-o
+  FILE:GROUP --replace` do the same (PX-89).
 
-- **Replacing the frames of a still-image group (`icons/...`, marked `@still`) with copies of an animation's
-  frames no longer turns it into an animation.** This covers `dup --replace`, and `flip` or `rotate` copying into
-  the group (`-o FILE:icons --replace`). The copies become stills, with a note: they lose their frame duration
-  (`ms`) and keep their anchor point (`pivot`) (PX-88).
+- **Replacing a still-image group's frames (one marked `@still`, such as `icons`) with copies of animation frames,
+  by `dup`, `flip`, `rotate` or `transpose` with `--replace`, no longer turns it into an animation.** The copies
+  become stills, with a note: they lose their frame duration (`ms`) and keep their anchor point (`pivot`) (PX-88).
 
 ## 2026-12-09
 
