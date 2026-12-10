@@ -28441,7 +28441,7 @@ def test_dup_group_replace(tmp_path, capsys):
     p = write(tmp_path, "b.px", STALE)
     assert run("dup", f"{p}:fly/right", "fly/left", "--replace") == 0
     assert capsys.readouterr().out == (  # fly/left's own ms=50 pivot=0,0 go, and a note says how to put them back
-        f"note: --replace gave fly/left the copied group's @anim line, in place of its own ms=50 pivot=0,0; to put "
+        f"note: --replace gave fly/left the copy's @anim line, in place of its own ms=50 pivot=0,0; to put "
         f"them back: pxart anim-set {p}:fly/left ms=50 pivot=0,0\n"
         f"copied fly/right (2 frames) as fly/left, replacing its 3 frames; wrote {p}\n")
     d = pxart.parse(p)

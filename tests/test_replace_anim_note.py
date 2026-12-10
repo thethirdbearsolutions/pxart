@@ -79,3 +79,23 @@ def test_no_note_without_replace_or_onto_a_still_group(tmp_path, capsys):
     p.write_text(HERO)
     assert run("dup", f"{p}:walk", "jog") == 0
     assert "anim-set" not in capsys.readouterr().out
+
+
+def test_flip_notes_against_the_line_the_file_gets(tmp_path, capsys):
+    """Loop finding: flip compared the group's own line with the source's line before the flip moved its pivot, so
+    it noted a pivot the flip put back, and missed one the flip changed."""
+    p = tmp_path / "hero.px"
+    p.write_text(HERO.replace("@anim run ms=80 direction=pingpong pivot=0,0", "@anim run ms=120 pivot=0,1"))
+    assert run("flip", f"{p}:walk", "-o", f"{p}:run", "--replace") == 0  # pivot 1,1 mirrors to 0,1: nothing lost
+    assert "anim-set" not in capsys.readouterr().out
+    p.write_text(HERO.replace("@anim run ms=80 direction=pingpong pivot=0,0", "@anim run ms=120 pivot=1,1"))
+    assert run("flip", f"{p}:walk", "-o", f"{p}:run", "--replace") == 0  # its 1,1 becomes 0,1
+    assert advice(capsys.readouterr().out) == ["anim-set", f"{p}:run", "pivot=1,1"]
+
+
+def test_dry_run_says_would(tmp_path, capsys):
+    p = tmp_path / "hero.px"
+    p.write_text(HERO)
+    assert run("dup", f"{p}:walk", "run", "--replace", "--dry-run") == 0
+    assert "--replace would give run the copy's @anim line" in capsys.readouterr().out
+    assert p.read_text() == HERO
