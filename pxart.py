@@ -9765,6 +9765,7 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False, 
         for f in old:
             doc.frames.remove(f)
         landing = {renamed_id(f.group, renames) for f in src}  # a @still line the copies land under stays (PX-88)
+        was = {g: dict(doc.anims[g]) for g in groups - set(doc.groups()) if g in doc.anims and g in landing}
         drop_orphans(doc, {g for g in groups - set(doc.groups()) if not (g in doc.stills and g in landing)})
     if not after and at is None:
         same = [f for f in doc.frames if (f.id or "").startswith(new + "/")]
@@ -9791,6 +9792,9 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False, 
             stilled.append(as_still(c, doc, f, doc))
     for n in placed:
         place_anim(doc, n)
+    for n, line in (was if old else {}).items():  # its own timing, replaced by the source's: say how to put it back
+        if said_anim_replaced(n, line, doc.anims.get(n), dpath or doc.path):
+            print(said_anim_replaced(n, line, doc.anims.get(n), dpath or doc.path))
     if old:  # a replaced id that no copy took leaves its blank lines to the next line
         keep_spacing(doc, lines - {x for x, _, _ in doc.lines()})
     if stills is not None:
@@ -9799,6 +9803,19 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False, 
         print(said_stilled(stilled, dpath or doc.path))
     return [f"copied {group} ({len(src)} frame{'s' * (len(src) != 1)}) as {new}"
             + (f", replacing its {len(old)} frame{'s' * (len(old) != 1)}" if old else "")] + said, copies
+
+
+def said_anim_replaced(group, was, now, dpath):
+    """dup/flip/rotate/transpose --replace over an animation with its own @anim line: the note naming the settings of
+    that line the copy's @anim line lost or changed, and the anim-set command that puts them back (PX-89); '' when
+    none did."""
+    now = now or {}
+    keys = [k for k in ("ms", "direction", "repeat", "pivot") if was.get(k) is not None and was[k] != now.get(k)]
+    if not keys:
+        return ""
+    back = " ".join(f"{k}={fmt_setting(was[k])}" for k in keys)
+    return (f"note: --replace gave {group} the copied group's @anim line, in place of its own {back}; to put "
+            f"{'them' if len(keys) > 1 else 'it'} back: pxart anim-set {dpath}:{group} {back}")
 
 
 def timing_value(k, v):
