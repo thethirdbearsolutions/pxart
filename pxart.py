@@ -6714,8 +6714,7 @@ def said_copied(doc, a, out):
     if a.stilled:
         print(said_stilled(a.stilled, out))
     for n, line in a.replaced:
-        if said_anim_replaced(n, line, doc.anims.get(n), out):
-            print(said_anim_replaced(n, line, doc.anims.get(n), out))
+        print_some(said_anim_replaced(n, line, doc.anims.get(n), out, n not in doc.groups()))
 
 
 def mirrored_pivots(doc, frames, axes):
@@ -9768,12 +9767,13 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False, 
     said, stilled, copies = [], [], []
     lines, had = {x for x, _, _ in doc.lines()}, set(doc.anims) | set(doc.stills)
     at = doc.frames.index(old[0]) if old else None  # the copies take the replaced frames' place
+    was = {}  # replaced groups' own @anim lines, for the note (PX-89)
     if old:
         groups = set(doc.groups())
         for f in old:
             doc.frames.remove(f)
         landing = {renamed_id(f.group, renames) for f in src}  # a @still line the copies land under stays (PX-88)
-        was = {g: dict(doc.anims[g]) for g in groups - set(doc.groups()) if g in doc.anims and g in landing}
+        was = {g: dict(doc.anims[g]) for g in groups - set(doc.groups()) if g in doc.anims and g not in doc.stills}
         drop_orphans(doc, {g for g in groups - set(doc.groups()) if not (g in doc.stills and g in landing)})
     if not after and at is None:
         same = [f for f in doc.frames if (f.id or "").startswith(new + "/")]
@@ -9800,11 +9800,11 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False, 
             stilled.append(as_still(c, doc, f, doc))
     for n in placed:
         place_anim(doc, n)
-    for n, line in (was if old else {}).items():  # its own timing, replaced by the source's: say how to put it back
+    for n, line in was.items():  # its own timing, replaced by the source's (or gone): say how to put it back
         if replaced is not None:
             replaced.append((n, line))
-        elif said_anim_replaced(n, line, doc.anims.get(n), dpath or doc.path):
-            print(said_anim_replaced(n, line, doc.anims.get(n), dpath or doc.path))
+        else:
+            print_some(said_anim_replaced(n, line, doc.anims.get(n), dpath or doc.path, n not in doc.groups()))
     if old:  # a replaced id that no copy took leaves its blank lines to the next line
         keep_spacing(doc, lines - {x for x, _, _ in doc.lines()})
     if stills is not None:
@@ -9815,18 +9815,30 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False, 
             + (f", replacing its {len(old)} frame{'s' * (len(old) != 1)}" if old else "")] + said, copies
 
 
-def said_anim_replaced(group, was, now, dpath):
+def said_anim_replaced(group, was, now, dpath, empty=False):
     """dup/flip/rotate/transpose --replace over an animation with its own @anim line: the note naming the settings of
-    that line the copy's @anim line lost or changed, and the anim-set command that puts them back (PX-89); '' when
-    none did."""
-    now = now or {}
-    keys = [k for k in ("ms", "direction", "repeat", "pivot") if was.get(k) is not None and was[k] != now.get(k)]
-    if not keys:
+    that line the group lost or had changed (now: its line after the copy, None when it has none), and the anim-set
+    command that makes the line as it was, clearing any setting the copy added (PX-89); '' when none of its own went.
+    empty: no frame is left directly in the group (the copies landed in groups under it), so no line can come back."""
+    keys = [k for k in ("ms", "direction", "repeat", "pivot") if was.get(k) != (now or {}).get(k)]
+    own = " ".join(f"{k}={fmt_setting(was[k])}" for k in keys if was.get(k) is not None)
+    if not own:  # none of its own settings went (the copy only added some): nothing of the artist's lost
         return ""
-    back = " ".join(f"{k}={fmt_setting(was[k])}" for k in keys)
-    return (f"note: --replace {'would give' if DRY['run'] else 'gave'} {group} the copy's @anim line, in place of "
-            f"its own {back}; to put "
-            f"{'them' if len(keys) > 1 else 'it'} back: pxart anim-set {dpath}:{group} {back}")
+    back = shlex.join(["pxart", "anim-set", f"{dpath}:{group}"]
+                      + [f"{k}={fmt_setting(was[k]) if was.get(k) is not None else ''}" for k in keys])
+    did = ("would remove" if DRY["run"] else "removed") if now is None else \
+        ("would replace" if DRY["run"] else "replaced")
+    if empty:
+        return (f"note: --replace {did} {group}'s own @anim line ({own}): no frame is left directly in {group} for it "
+                f"to time (the copies are in the groups under it); anim-set those groups to give them that timing")
+    return (f"note: --replace {did} {group}'s own @anim settings ({own})"
+            + ("" if now is None else " with the copy's") + f"; to put its @anim line back as it was: {back}")
+
+
+def print_some(line):
+    """Print line, unless it's empty (a note with nothing to say)."""
+    if line:
+        print(line)
 
 
 def timing_value(k, v):

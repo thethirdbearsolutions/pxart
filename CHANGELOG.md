@@ -16,9 +16,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`dup --replace` over an animation, and `flip` or `rotate` copying over one (`-o FILE:run --replace`), now tell
-  you when the animation's own timing (speed, direction, anchor point) was replaced by the copied one's,** and print
-  the `anim-set` command that puts it back (PX-89).
+- **`dup --replace` over an animation, and `flip`, `rotate` or `transpose` copying over one (`-o FILE:run
+  --replace`), now tell you when the animation's own timing (speed, direction, repeats, anchor point) was replaced or
+  removed,** and print the `anim-set` command that puts it back as it was (PX-89).
 
 - **Replacing the frames of a still-image group (`icons/...`, marked `@still`) with copies of an animation's
   frames no longer turns it into an animation.** This covers `dup --replace`, and `flip` or `rotate` copying into
