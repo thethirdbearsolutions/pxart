@@ -90,3 +90,16 @@ def test_replace_whose_copies_land_in_a_subgroup_drops_the_emptied_still_line(tm
     assert run("dup", f"{p}:walk", "icons", "--replace") == 0
     doc = pxart.parse(p)
     assert doc.stills == [] and "icons/down" in doc.anims
+
+
+def test_the_stills_note_names_the_pivot_the_copies_end_with(tmp_path, capsys):
+    """Loop finding: after flip or transpose the note named the walk's pivot, not the moved one the file has; and one
+    pivot shared by every copy is named once."""
+    p = tmp_path / "hero.px"
+    p.write_text(HERO)
+    assert run("flip", f"{p}:walk", "-o", f"{p}:icons", "--replace") == 0
+    assert "; pivot 0,1 kept" in capsys.readouterr().out
+    p.write_text(HERO.replace("pivot=1,1", "pivot=1,0"))
+    assert run("transpose", f"{p}:walk", "-o", f"{p}:icons", "--replace") == 0
+    out = capsys.readouterr().out
+    assert "; pivot 0,1 kept" in out and pxart.parse(p).get("icons/0").pivot == (0, 1)
