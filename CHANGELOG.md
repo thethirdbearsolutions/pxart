@@ -17,8 +17,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 ### Fixed
 
 - **`dup` and `flip`/`rotate -o FILE:GROUP` with `--replace` onto a group marked `@still` (such as `icons`) keep it
-  still.** The copies land as stills, with a note, instead of the group quietly becoming an animation; one frame
-  copied over a still frame drops its `ms` and keeps its anchor point (`pivot`) the same way (PX-88).
+  still.** The copies land as stills, with a note, instead of the group quietly becoming an animation. One frame
+  copied with `--replace` over a still or top-level frame drops its `ms` and keeps its anchor point (`pivot`) the
+  same way (PX-88).
 
 ## 2026-12-09
 

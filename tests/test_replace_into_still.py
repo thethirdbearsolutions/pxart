@@ -59,9 +59,44 @@ def test_rotate_replace_onto_a_still_group_keeps_it_still(tmp_path, capsys):
     p = tmp_path / "hero.px"
     p.write_text(HERO.replace("pivot=1,1", "pivot=0,0"))
     assert run("rotate", f"{p}:walk", "180", "-o", f"{p}:icons", "--replace") == 0
+    assert "as stills (@still icons)" in capsys.readouterr().out
+    lands_as_stills(p, ["icons/0", "icons/1"], pivot=(1, 1))  # turned with the pixels
+
+
+def test_rotate_replace_notes_the_turned_pivot(tmp_path, capsys):
+    """Review 3: the note rotate prints once the pivots have turned."""
+    p = tmp_path / "hero.px"
+    p.write_text(HERO.replace("pivot=1,1", "pivot=0,0"))
+    assert run("rotate", f"{p}:walk", "180", "-o", f"{p}:icons", "--replace") == 0
+    out = capsys.readouterr().out
+    assert "icons/0, icons/1 land in" in out and "; pivot 1,1 kept" in out
+
+
+def test_transpose_replace_onto_a_still_group_keeps_it_still(tmp_path, capsys):
+    p = tmp_path / "hero.px"
+    p.write_text(HERO.replace("pivot=1,1", "pivot=1,0"))
+    assert run("transpose", f"{p}:walk", "-o", f"{p}:icons", "--replace") == 0
+    lands_as_stills(p, ["icons/0", "icons/1"], pivot=(0, 1))
+
+
+def test_dup_frame_replace_onto_a_top_level_id_lands_as_a_still(tmp_path, capsys):
+    """Review 1: a top-level frame is a still too, so a one-frame --replace onto one lands as dup without --replace
+    lands there."""
+    p = tmp_path / "hero.px"
+    p.write_text(HERO + "@frame sword\nrr\nrr\n")
+    assert run("dup", f"{p}:walk/0", "sword", "--replace") == 0
+    out = capsys.readouterr().out
+    assert "sword lands in" in out and "(a top-level id)" in out
     doc = pxart.parse(p)
-    assert "icons" not in doc.anims and doc.stills == ["icons"]
-    assert all(f.ms is None for f in doc.frames if f.group == "icons")
+    assert doc.get("sword").ms is None and doc.get("sword").pivot == (1, 1)
+
+
+def test_the_stills_note_names_each_pivot_when_they_differ(tmp_path, capsys):
+    """Review 2: one pivot is named once only when every copy has it; otherwise each copy's, in order."""
+    p = tmp_path / "hero.px"
+    p.write_text(HERO.replace("@frame walk/1\n", "@frame walk/1 pivot=0,0\n"))
+    assert run("dup", f"{p}:walk", "icons", "--replace") == 0
+    assert "; pivots 1,1 0,0 kept" in capsys.readouterr().out
 
 
 def test_dup_frame_replace_into_a_still_group_lands_as_a_still(tmp_path, capsys):

@@ -6283,7 +6283,8 @@ def said_stilled(stilled, dpath):
     ms=140 goes (stills have no timing); pivot 8,15 kept'."""
     many = len(stilled) > 1
     whys = list(dict.fromkeys(w for *_, w in stilled))
-    pivots = list(dict.fromkeys(fmt_setting(c.pivot) for _, _, c, _ in stilled if c.pivot))  # as written, once each
+    pivots = [fmt_setting(c.pivot) for _, _, c, _ in stilled if c.pivot]  # as written; once when every copy shares it
+    pivots = pivots[:1] if len(set(pivots)) == 1 and len(pivots) == len(stilled) else pivots
     return (f"note: {', '.join(i for i, *_ in stilled)} land{'' if many else 's'} in {dpath} as "
             f"{'stills' if many else 'a still'} "
             f"({', '.join(whys)}): {'their' if many else 'its'} ms="
