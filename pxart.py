@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pxart: pixel art as text. Sprites are text files; renders are PNGs you can look at.
+"""pxart: pixel art as text. Check, diff, edit, recolor and export sprite sets.
 
 FORMAT (.px)
     # comments start with '#'

@@ -1,0 +1,92 @@
+{
+  "b2c23edb12": {
+    "brief": "walk",
+    "arm": "pxart",
+    "run": 1
+  },
+  "2af046fd4b": {
+    "brief": "walk",
+    "arm": "pxart",
+    "run": 2
+  },
+  "00056dc347": {
+    "brief": "walk",
+    "arm": "pxart",
+    "run": 3
+  },
+  "cbec8cc353": {
+    "brief": "walk",
+    "arm": "python",
+    "run": 1
+  },
+  "7ce3ee6f80": {
+    "brief": "walk",
+    "arm": "python",
+    "run": 2
+  },
+  "2baad412ee": {
+    "brief": "walk",
+    "arm": "python",
+    "run": 3
+  },
+  "3ec2cbb89c": {
+    "brief": "walk",
+    "arm": "instructed",
+    "run": 1
+  },
+  "f2a7d64e19": {
+    "brief": "walk",
+    "arm": "instructed",
+    "run": 2
+  },
+  "9e87b2e994": {
+    "brief": "walk",
+    "arm": "instructed",
+    "run": 3
+  },
+  "c4548b9ada": {
+    "brief": "lamp",
+    "arm": "pxart",
+    "run": 1
+  },
+  "1779040047": {
+    "brief": "lamp",
+    "arm": "pxart",
+    "run": 2
+  },
+  "f6f5e1afbe": {
+    "brief": "lamp",
+    "arm": "pxart",
+    "run": 3
+  },
+  "e99aef3d3e": {
+    "brief": "lamp",
+    "arm": "python",
+    "run": 1
+  },
+  "aaadfccdb0": {
+    "brief": "lamp",
+    "arm": "python",
+    "run": 2
+  },
+  "e9c0f8ffb3": {
+    "brief": "lamp",
+    "arm": "python",
+    "run": 3
+  },
+  "447277840f": {
+    "brief": "lamp",
+    "arm": "instructed",
+    "run": 1
+  },
+  "056f08141d": {
+    "brief": "lamp",
+    "arm": "instructed",
+    "run": 2
+  },
+  "5307005624": {
+    "brief": "lamp",
+    "arm": "instructed",
+    "run": 3
+  }
+}

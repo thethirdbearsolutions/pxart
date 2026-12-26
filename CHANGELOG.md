@@ -20,6 +20,16 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   so a lamp's lit zone is one command instead of a recolor, mask and paste per ring. The centre can lie off the frame,
   `--circle` repeats, and in a file of several frames you name one (`FILE:FRAME`), as with `--region` (PX-51).
 
+- **`bench/author/` gives one drawing brief to fresh model sessions with pxart, with plain Python, and with plain
+  Python plus a list of common faults, then judges the sprites blind and counts the faults they left.** Its first pilot
+  (18 sprites) found no quality difference that 3 runs per arm can tell from noise (PX-2).
+
+### Changed
+
+- **The README and `pxart -h` now say what pxart is for: checking, diffing, editing, recoloring and exporting sprite
+  sets.** The README also says plainly that it doesn't make the drawing better. The examples index opens with a short
+  path through checking, import, variants and export for people who already have sprites (PX-3).
+
 ### Fixed
 
 - **`js/px.ts` now gives a fully transparent color with its own red, green and blue (`#ff000000`), as pxart
