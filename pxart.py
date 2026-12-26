@@ -474,7 +474,7 @@ EDITING (writes .px; -o defaults to editing the input in place)
       source frames, in every variant.
   recolor FILE a=b ['a<>b'] ['a>b'] [c=#rrggbb] [-o OUT] [--region x,y,w,h | --circle cx,cy,r [--dither N]]
         [--variant V]
-      a=b repaints key a's pixels as key b (optionally only inside --region); 'a<>b' swaps
+      a=b repaints key a's pixels as key b (optionally only inside --region or --circle); 'a<>b' swaps
       keys a and b (in the region) in one step; quote it: unquoted < and > are shell
       redirections. 'a>b' gives a's pixels a new key b, in a's color (and a's variant
       colors): when no pixel keeps a and a is FILE's own key, a's palette lines become b's
@@ -492,7 +492,7 @@ EDITING (writes .px; -o defaults to editing the input in place)
       --variant V) set the palette, moving no pixels: c=#hex, c=d and 'b>t' t=#hex share a
       call. --circle cx,cy,r (repeatable: their union) repaints inside circles instead, the
       centre anywhere, off the frame too (a lamp beside a crate), and --dither N thins the
-      last N px inside each edge as mask's does: a lit zone, 'w=W d=D' --circle -10,-8,20.
+      last N px inside each edge as mask's does: a lit zone, 'w=W d=D' --circle -10,-8,20 --dither 4.
   paste SRC[+h|+v|+hv] --into DST[:frame] --at x,y [--region x,y,w,h] [--under] [--rekey [KEYS]]
         [--variant-map NAME=V1,V2] [--align shift|pivot|bottom|bbox] [-o OUT]
       Copy SRC's frame (or --region of it) onto DST at x,y; '.' never overwrites. +h / +v
@@ -6846,8 +6846,8 @@ def cmd_mask(a):
     if a.dither is not None and (a.dither < 1 or not a.keep_circle):
         fail("E_BAD_ARG", "--dither N wants N >= 1 and --keep-circle")
     shapes = []  # ("rect", x0, y0, w, h) | ("circle", cx, cy, r), in the order given; kept = inside any of them
-    for kind, flag, vals, want, conv in (("rect", "--keep", a.keep, "x,y,w,h", int),
-                                         ("circle", "--keep-circle", a.keep_circle, "cx,cy,r", float)):
+    shapes += [("circle",) + c for c in parse_circles(a.keep_circle, "--keep-circle")]
+    for kind, flag, vals, want, conv in (("rect", "--keep", a.keep, "x,y,w,h", int),):
         for v in vals or []:
             try:
                 nums = tuple(conv(n) for n in v.split(","))
@@ -6912,15 +6912,24 @@ def in_circle(circle, dither, x, y):
     return (r - d) / dither > (BAYER4[y % 4][x % 4] + 0.5) / 16  # ordered-dither falloff
 
 
+def circle_reaches(circle, dither, size):
+    """Does the circle (with its dither band) pick at least one pixel of a frame of this size."""
+    cx, cy, r = circle
+    w, h = size
+    return any(in_circle(circle, dither, x, y) for y in range(max(0, math.floor(cy - r)), min(h, math.ceil(cy + r) + 1))
+               for x in range(max(0, math.floor(cx - r)), min(w, math.ceil(cx + r) + 1)))
+
+
 def parse_circles(vals, flag):
-    """recolor --circle values, 'cx,cy,r' each (negative and fractional allowed; r not negative)."""
+    """mask --keep-circle / recolor --circle values, 'cx,cy,r' each (negative and fractional allowed; r not negative;
+    nan and inf refused)."""
     out = []
     for v in vals or []:
         try:
             nums = tuple(float(n) for n in v.split(","))
         except ValueError:
             nums = ()
-        if len(nums) != 3:
+        if len(nums) != 3 or not all(map(math.isfinite, nums)):
             fail("E_BAD_ARG", f"{flag} wants cx,cy,r, got {v!r}")
         if nums[2] < 0:
             fail("E_BAD_ARG", f"{flag} {v!r}: r can't be negative")
@@ -7068,12 +7077,14 @@ def cmd_recolor(a):
                  + (f", or free {v!r} in the same call: '{v}>{free[0]}' {m!r}" if free and v in doc.palette else ""))
         fail("E_BAD_ARG", f"recolor: {m!r} needs a new key, and {v!r} is already one ({fmt_color(pal[v])}): " + new
              + (f", or free {v!r} in the same call: '{v}>{free[0]}' {m!r}" if free and v in doc.palette else ""))
-    for cx, cy, r in circles:  # a circle that reaches no pixel of any chosen frame repaints nothing: say how far off
-        near = min(math.hypot(min(max(cx, 0), f.size[0] - 1) - cx, min(max(cy, 0), f.size[1] - 1) - cy)
-                   for f in frames)
-        if near > r:
-            print(f"note: --circle {cx:g},{cy:g},{r:g} doesn't reach the frame: its nearest pixel is {near:.1f} px "
-                  f"from the centre; a radius of {math.ceil(near)} or more touches it")
+    for c in circles:  # a circle that picks no pixel of a chosen frame (its dither band included) repaints nothing there
+        missed = [f for f in frames if not circle_reaches(c, a.dither, f.size)]
+        if missed:
+            reach = [(f, next((r for r in range(math.floor(c[2]) + 1, math.ceil(c[2]) + 4 * max(f.size) + 64)
+                               if circle_reaches((c[0], c[1], r), a.dither, f.size)), None)) for f in missed[:3]]
+            print(f"note: --circle {c[0]:g},{c[1]:g},{c[2]:g}" + (f" --dither {a.dither}" if a.dither else "")
+                  + " picks no pixel of " + ", ".join(f"{doc.label(f)} (radius {r} reaches it)" for f, r in reach)
+                  + (f" and {len(missed) - 3} more" if len(missed) > 3 else ""))
     for f in frames:
         f.grid = ["".join(moves.get(c, c) if inside(f, x, y) else c
                           for x, c in enumerate(row)) for y, row in enumerate(f.grid)]

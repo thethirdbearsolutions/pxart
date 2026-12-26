@@ -1622,9 +1622,31 @@ def test_recolor_circle_that_misses_the_frame_says_how_far(tmp_path, capsys):
     p = square(tmp_path, 8, extra="W #ffffff\n")
     assert run("recolor", p, "k=W", "--circle", "3,-10,8") == 0
     out = capsys.readouterr().out
-    assert "--circle 3,-10,8 doesn't reach the frame: its nearest pixel is 10.0 px" in out and "radius of 10" in out
+    assert "--circle 3,-10,8 picks no pixel of sq (radius 10 reaches it)" in out
     assert run("recolor", p, "k=W", "--circle", "3,-10,10") == 0
-    assert "doesn't reach" not in capsys.readouterr().out and pxart.parse(p).frames[0].grid[0][3] == "W"
+    assert "picks no pixel" not in capsys.readouterr().out and pxart.parse(p).frames[0].grid[0][3] == "W"
+    # between pixels, and with a dither band that thins the edge to nothing: still no pixel, still a note
+    for circle, extra, want in (("2.5,2.5,0.5", [], "radius 1 reaches"), ("3,-10,10", ["--dither", "4"], "radius 11")):
+        q = square(tmp_path, 8, "q.px", "W #ffffff\n")
+        assert run("recolor", q, "k=W", "--circle", circle, *extra) == 0
+        out = capsys.readouterr().out
+        assert "picks no pixel of q" in out and want in out, out
+        r = int(want.split()[1])
+        args = ["--circle", ",".join(circle.split(",")[:2] + [str(r)]), *extra]
+        assert run("recolor", q, "k=W", *args) == 0 and "picks no pixel" not in capsys.readouterr().out
+    # frames of different sizes: each one a circle misses is named, with the radius that reaches it
+    two = write(tmp_path, "two.px", "k #000000\nW #ffffff\n@frame small\nkk\nkk\n@frame big\n"
+                + ("k" * 16 + "\n") * 16)
+    assert run("recolor", f"{two}:*", "k=W", "--circle", "30,30,3") == 0
+    out = capsys.readouterr().out
+    assert "small (radius 42 reaches it)" in out and "big (radius 22 reaches it)" in out
+
+
+def test_circle_refuses_nan_and_inf(tmp_path):
+    p = square(tmp_path, 8, extra="W #ffffff\n")
+    for v in ("3.5,3.5,nan", "nan,0,1", "0,inf,1"):
+        assert "wants cx,cy,r" in run_err("recolor", p, "k=W", "--circle", v)
+        assert "wants cx,cy,r" in run_err("mask", p, "--keep-circle", v)
 
 
 def test_recolor_circle_errors(tmp_path):
@@ -23902,9 +23924,9 @@ def test_help_all_does_not_grow(capsys):
     # 78209 with check's note on an ms= in no animation (PX-83), in two lines.
     # 78272 with compose's note that check's unused keys skip a @ramp's (PX-84), in a line.
     # 78324 with compose's rule that an existing OUT gains its layers' ramps (PX-85), in a clause.
-    # 78626 with recolor --circle and --dither (PX-51), a dithered lit zone in one call, in four lines.
+    # 78649 with recolor --circle and --dither (PX-51), a dithered lit zone in one call, in four lines.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78626
+    assert len(capsys.readouterr().out.encode()) <= 78649
 
 
 def test_help_says_each_shared_rule_once():

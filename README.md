@@ -134,7 +134,7 @@ Any command that takes a file also takes `file.px:walk/down` (a whole group) or
 `frames file.px --rename walk/ walk-anim/` that ends it); `'file.px:*'` (quoted for the shell) is every frame, as a
 plain `file.px` is. Pixel coordinates need you to say which frames they go to, so on a file of several frames `set`,
 `fill --region`, `line`, `rect`, `poly`, `ellipse`, `arc`, `flood`, `paste --at`, `mask --keep`
-and a `--region` of `shift`, `recolor` or `shade` want one of these, and the `E_SELECT` lists
+and a `--region` of `shift`, `recolor` or `shade` (or `recolor --circle`) want one of these, and the `E_SELECT` lists
 the frames. An edit that changes several frames names them before `wrote` (all of them, up to 8): `edited 16 frames:
 walk/down/0, walk/down/1, walk/down/2 and 13 more`. A file with one unnamed grid calls it by the file's
 name (`ant.px:ant`, as `frames` lists it); writing a named frame into it (`compose -o

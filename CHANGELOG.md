@@ -18,7 +18,7 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 - **`recolor --circle CX,CY,R [--dither N]` repaints keys only inside a circle, with a dithered edge like `mask`'s,**
   so a lamp's lit zone is one command instead of a recolor, mask and paste per ring. The centre can lie off the frame,
-  and `--circle` repeats (PX-51).
+  `--circle` repeats, and in a file of several frames you name one (`FILE:FRAME`), as with `--region` (PX-51).
 
 ### Fixed
 
