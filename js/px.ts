@@ -5,8 +5,9 @@
 // files (renderMap), with an SVG and a canvas drawer for a frame.
 //
 // pxart.py is the reference. px.ts draws what pxart.py renders, byte for byte, on every frame x
-// variant of examples/ (tests/test_px_ts.py, run in CI). It doesn't validate: no checks, no error
-// codes, no warnings. A file pxart.py refuses may still draw here, so check with pxart.py first.
+// variant of examples/ (tests/test_px_ts.py, run in CI). It doesn't validate: no checks and no error
+// codes (it throws only on a file it can't read or an import of itself; renderMap's notes say what it
+// couldn't draw). A file pxart.py refuses may still draw here, so check with pxart.py first.
 // It has no dependencies; node >= 22.18 runs it as is (types are stripped).
 
 export type Rgba = [number, number, number, number];
@@ -245,7 +246,7 @@ export function frameRgba(frame: PxFrame, pal: Map<string, Rgba>): { width: numb
   frame.rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
       const c = pal.get(row[x]);
-      if (row[x] === "." || !c || c[3] === 0) continue;
+      if (row[x] === "." || !c) continue; // a color at alpha 0 keeps its rgb, as pxart.py's does
       data.set(c, (y * width + x) * 4);
     }
   });
@@ -369,7 +370,7 @@ export function drawFrame(canvas: HTMLCanvasElement, frame: PxFrame, pal: Map<st
   frame.rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
       const c = pal.get(row[x]);
-      if (row[x] === "." || !c || c[3] === 0) continue;
+      if (row[x] === "." || !c) continue; // a color at alpha 0 keeps its rgb, as pxart.py's does
       ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
       ctx.fillRect(x * scale, y * scale, scale, scale);
     }

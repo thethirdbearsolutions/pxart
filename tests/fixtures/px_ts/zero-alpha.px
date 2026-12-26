@@ -1,0 +1,7 @@
+# a color at alpha 0 keeps its rgb in the frame's bytes, as pxart.py renders it
+pxart 1
+a #ff000000
+b #00ff00
+@frame f
+ab
+ba
