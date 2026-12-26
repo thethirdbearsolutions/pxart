@@ -154,7 +154,7 @@ Any command that takes a file also takes `file.px:walk/down` (a whole group) or
 `frames file.px --rename walk/ walk-anim/` that ends it); `'file.px:*'` (quoted for the shell) is every frame, as a
 plain `file.px` is. Pixel coordinates need you to say which frames they go to, so on a file of several frames `set`,
 `fill --region`, `line`, `rect`, `poly`, `ellipse`, `arc`, `flood`, `paste --at`, `mask --keep`
-and a `--region` of `shift`, `recolor` or `shade` want one of these, and the `E_SELECT` lists
+and a `--region` of `shift`, `recolor` or `shade` (or `recolor --circle`) want one of these, and the `E_SELECT` lists
 the frames. An edit that changes several frames names them before `wrote` (all of them, up to 8): `edited 16 frames:
 walk/down/0, walk/down/1, walk/down/2 and 13 more`. A file with one unnamed grid calls it by the file's
 name (`ant.px:ant`, as `frames` lists it); writing a named frame into it (`compose -o
@@ -344,7 +344,8 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   the whole frame with one key; `fill hero.px:walk/2 .` clears a frame), `flip`, `shift` (the pixels it leaves behind become `.`,
   or `--fill KEY`), `set` (`set hero.px:idle/0 . 16,10` erases one stray pixel and says `erased 1 px`; it and `fill`
   count what they paint, as the drawing commands do), `crop` (`crop hero.px:walk 0,-6,16,30 -o hero.px:walk` cuts
-  every frame of a group in place to the same rectangle, its pivots moving with the art; one frame cut into another frame or file keeps its pivot the same way, and its ms (a replaced frame's own goes, with a note; a still gets none, with a note), each on its `@frame` line unless the `@anim` there gives it, with a note when it has none and takes the `@anim`'s), `recolor` (optionally within a region; `'a<>b'` swaps
+  every frame of a group in place to the same rectangle, its pivots moving with the art; one frame cut into another frame or file keeps its pivot the same way, and its ms (a replaced frame's own goes, with a note; a still gets none, with a note), each on its `@frame` line unless the `@anim` there gives it, with a note when it has none and takes the `@anim`'s), `recolor` (optionally within a region, or within circles: `recolor crate.px w=W d=D --circle -10,-8,20 --dither 4` repaints a
+  lamp's dithered lit zone in one call, its centre off the frame if the lamp is; `'a<>b'` swaps
   two keys, quoted for the shell; `'a>b'` gives a's pixels a new key b in a's color, a
   rename when nothing keeps a, and onto a key already in a's color the error says `a=b`; the key moves of one call apply together, so none feeds
   another, and a key renamed away is free for another: `'a>b' 'b>a'` swaps two names; `'b>t' 't=#1e4548'` gives the new key
