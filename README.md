@@ -37,8 +37,8 @@ What it's for:
 
 **What it doesn't do:** it doesn't make the drawing better. In the tests on the
 [blog](https://pxart.thirdbearsolutions.com), and in this repo's [authoring bench](bench/author/README.md), sprites a
-model drew with pxart scored about the same as sprites it drew with plain Python and Pillow: the gap between the
-tools was no larger than the gap between runs of the same setup. Use pxart to
+model drew with pxart scored about the same as sprites it drew with plain Python and Pillow: no gap between the
+tools that could be told from the differences between runs of the same setup. Use pxart to
 catch and fix specific faults, keep a set consistent and get it into a game. Don't expect it to raise the art.
 
 When you do draw with it, `render` shows a preview with a pixel grid and coordinate rulers, and `anim` and
