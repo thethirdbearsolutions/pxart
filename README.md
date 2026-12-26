@@ -1,8 +1,9 @@
 # pxart
 
-Pixel art as text. A sprite is a small plain-text file (a palette, then a grid of
-characters) that renders to PNG. Language models can write it, git can diff it, and
-you can read it.
+Pixel art as text, with a linter and a build pipeline for sprite sets. A sprite is a small plain-text file (a
+palette, then a grid of characters) that renders to PNG. Because it's text, git can diff it, an edit is a few
+changed rows rather than a redrawn image, and pxart can check it for specific faults: a stray key, a repeated frame,
+a gap in an outline.
 
 Docs, tutorials and the command reference: **[pxart.thirdbearsolutions.com](https://pxart.thirdbearsolutions.com)**.
 
@@ -19,11 +20,30 @@ y #fee761
 ....kkkk....
 ```
 
-The tool is built for an author–render–look loop: write rows, render a preview with a
-pixel grid and coordinate rulers, look at it, fix, and repeat. Animation strips show
-what actually moved between frames once the whole-body bob is removed, so a walk cycle
-that's secretly a bob shows up as a number. When the feet stay put and only the body
-above them moves (an idle breathing), the strip shows that instead of lighting up the legs.
+What it's for:
+- **Check:** `check` reports errors with a stable code and a line (`E_UNKNOWN_KEY` for a key not in the
+  palette, `E_ROW_WIDTH` for a ragged row), and notes for the likelier slips: consecutive frames that are
+  identical (an error under `--strict`), gaps in an outline (`--outline K`), and a sprite whose night comes from
+  its palette file but leaves its own keys at their day colours. `anim` measures what moved in each frame once
+  the whole-body bob is removed, so a walk whose feet never move shows up as a number.
+- **Diff and edit:** `diff` shows what changed between two versions. Commands like `set`, `recolor`, `shift`,
+  `flip` and `paste` edit a file in place, so a change is a text diff you can review, not a redrawn image.
+- **Recolor a whole set:** palette files shared by every sprite, `@variant` recolors, and `palette --derive-from`
+  to build a dusk or night across a set with its lamps kept lit.
+- **Build and export:** compose sprites across packs, lay out scenes from text tilemaps, and export to Aseprite,
+  Tiled, plain PNG frames or a pixel font. [`js/px.ts`](js/px.ts) draws `.px` in a browser, so a game can ship
+  the text instead of PNGs; [`bench/load`](bench/load/README.md) measures when that loads faster (on slow links)
+  and when it doesn't.
+
+**What it doesn't do:** it doesn't make the drawing better. In the tests on the
+[blog](https://pxart.thirdbearsolutions.com), and in this repo's [authoring bench](bench/author/README.md), sprites a
+model drew with pxart scored about the same as sprites it drew with plain Python and Pillow: no gap between the
+tools that could be told from the differences between runs of the same setup. Use pxart to
+catch and fix specific faults, keep a set consistent and get it into a game. Don't expect it to raise the art.
+
+When you do draw with it, `render` shows a preview with a pixel grid and coordinate rulers, and `anim` and
+`onion` show what moved between frames. When the feet stay put and only the body above them moves (an idle
+breathing), the strip shows that instead of lighting up the legs.
 
 ## Install
 
@@ -39,8 +59,8 @@ as the only dependency. Exporting fonts also needs fontTools and brotli:
 ## Examples
 
 [`examples/`](examples/README.md) shows each major feature as `.px` sources beside the
-images they produce: animation, palette variants, drawing commands, composing across
-packs, tilemaps, import and export, checking.
+images they produce: checking, import, palette variants, export, composing across packs,
+tilemaps, animation and drawing commands. If you already have sprites, its "Start here" has a short path.
 
 <img src="examples/06-scene/glade-dusk.x2.png" width="320"> <img src="examples/05-compose/dock-dusk.x4.png" width="320"> <img src="examples/02-animation/walk.gif" width="190">
 
