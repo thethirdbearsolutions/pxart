@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-26
+
+### Added
+
+- **`bench/author/` gives one drawing brief to fresh model sessions with pxart, with plain Python, and with plain
+  Python plus a list of common faults, then judges the sprites blind and counts the faults they left.** Its first pilot
+  (18 sprites) found no quality difference beyond the spread between runs (PX-2).
+
 ## 2026-12-10
 
 ### Fixed

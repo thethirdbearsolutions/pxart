@@ -1,0 +1,124 @@
+"""bench/author/run.py: the fault counts the authoring bench reports, on hand-made PNGs."""
+import importlib.util
+import json
+import pathlib
+
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("bench_author", ROOT / "bench" / "author" / "run.py")
+bench = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bench)
+BRIEFS = bench.load_briefs()["briefs"]
+
+K, P, B, T = (0x2B, 0x1D, 0x32, 255), (0x4A, 0x4A, 0x58, 255), (0x6E, 0x4A, 0x2F, 255), (0x3A, 0x6E, 0xA5, 255)
+
+
+def walker(legs, tmp, name, colour=None):
+    """A 24x32 frame: a body, and two legs whose feet stand at the x positions in `legs`."""
+    im = Image.new("RGBA", (24, 32), (0, 0, 0, 0))
+    for y in range(4, 22):
+        for x in range(9, 15):
+            im.putpixel((x, y), T)
+    for i, fx in enumerate(legs):
+        for y in range(22, 32):
+            im.putpixel((fx, y), colour or (P if i == 0 else B))
+    path = tmp / name
+    im.save(path)
+    return path
+
+
+def walk_files(tmp, poses, **kw):
+    return {f"walk_{i}.png": walker(p, tmp, f"walk_{i}.png", **kw) for i, p in enumerate(poses)}
+
+
+def test_a_walk_that_strides_has_no_faults(tmp_path):
+    files = walk_files(tmp_path, [(8, 15), (11, 12), (15, 8), (12, 11)])
+    assert set(bench.faults_for(BRIEFS["walk"], files).values()) == {0}
+
+
+def test_identical_frames_and_a_shuffle(tmp_path):
+    files = walk_files(tmp_path, [(10, 13), (10, 13), (10, 13), (10, 14)])
+    f = bench.faults_for(BRIEFS["walk"], files)
+    assert f["identical"] == 2  # 0->1, 1->2 (3->0 and 2->3 differ)
+    assert f["shuffle"] == 0  # the feet change in 2 of the 4 steps
+    still = walk_files(tmp_path, [(10, 13)] * 4)
+    f = bench.faults_for(BRIEFS["walk"], still)
+    assert (f["identical"], f["shuffle"]) == (4, 1)
+
+
+def test_the_second_stride_repeating_the_first(tmp_path):
+    # the legs move, but frame 2 is frame 0 again, colours and all: the other leg never leads
+    files = walk_files(tmp_path, [(8, 15), (11, 12), (8, 15), (12, 11)])
+    f = bench.faults_for(BRIEFS["walk"], files)
+    assert f["same_stride"] == 1 and f["shuffle"] == 0
+    # legs swapped (same silhouette, other colours) are a real stride
+    swapped = walk_files(tmp_path, [(8, 15), (11, 12), (15, 8), (12, 11)])
+    assert bench.faults_for(BRIEFS["walk"], swapped)["same_stride"] == 0
+
+
+def test_off_palette_half_alpha_size_and_missing(tmp_path):
+    files = walk_files(tmp_path, [(8, 15), (11, 12), (15, 8), (12, 11)])
+    im = Image.open(files["walk_1.png"]).convert("RGBA")
+    im.putpixel((0, 0), (255, 0, 0, 255))
+    im.putpixel((1, 0), (0x2B, 0x1D, 0x32, 128))
+    im.save(files["walk_1.png"])
+    Image.new("RGBA", (24, 30)).save(files["walk_2.png"])
+    files["walk_3.png"] = None
+    f = bench.faults_for(BRIEFS["walk"], files)
+    assert (f["off_palette"], f["half_alpha"], f["size"], f["missing"]) == (1, 1, 1, 1)
+
+
+def lamp(tmp, name, glass):
+    pal = BRIEFS["lamp"]["palettes"]
+    im = Image.new("RGBA", (16, 32), (0, 0, 0, 0))
+    post = bench.hexrgb(pal["night" if "night" in name else "day"]["m"]) + (255,)
+    for y in range(8, 32):
+        im.putpixel((8, y), post)
+    for y in range(2, 7):
+        for x in range(6, 11):
+            im.putpixel((x, y), bench.hexrgb(glass) + (255,))
+    im.save(tmp / name)
+    return tmp / name
+
+
+def test_a_lamp_darkened_at_night_is_unlit(tmp_path):
+    lit = {"lamp_day.png": lamp(tmp_path, "lamp_day.png", "#ffd75e"),
+           "lamp_night.png": lamp(tmp_path, "lamp_night.png", "#ffd75e")}
+    assert bench.faults_for(BRIEFS["lamp"], lit)["unlit"] == 0
+    dark = dict(lit, **{"lamp_night.png": lamp(tmp_path, "lamp_night.png", "#4a5468")})
+    f = bench.faults_for(BRIEFS["lamp"], dark)
+    assert f["unlit"] == 1 and f["off_palette"] == 0  # the night glass is a night colour, just not lit
+
+
+def test_the_night_image_is_held_to_the_night_palette(tmp_path):
+    files = {"lamp_day.png": lamp(tmp_path, "lamp_day.png", "#ffd75e"),
+             "lamp_night.png": lamp(tmp_path, "lamp_night.png", "#c9dbe3")}  # the day glass at night
+    assert bench.faults_for(BRIEFS["lamp"], files)["off_palette"] == 1
+
+
+def test_prepare_score_report_end_to_end(tmp_path):
+    out = tmp_path / "run"
+    bench.main(["prepare", "--out", str(out), "--briefs", "walk", "--arms", "pxart,python", "--runs", "1",
+                "--seed", "t"])
+    sessions = json.loads((out / "sessions.json").read_text())
+    assert len(sessions) == 2
+    for sid, s in sessions.items():
+        prompt = (out / "sessions" / sid / "PROMPT.md").read_text()
+        assert "out/walk_3.png" in prompt and "#2b1d32" in prompt
+        assert ("pxart help recipes" in prompt) == (s["arm"] == "pxart")
+        assert sid not in prompt and s["arm"] not in sid
+        walk_files(out / "sessions" / sid / "work" / "out", [(8, 15), (11, 12), (15, 8), (12, 11)])
+    bench.main(["score", str(out)])
+    manifest = json.loads((out / "review" / "walk.manifest.json").read_text())["items"]
+    assert len(manifest) == 4  # 2 sessions x 2 copies
+    pack_paths = [str(p.relative_to(out / "review" / "walk")) for p in (out / "review" / "walk").rglob("*")]
+    assert not any(a in p for p in pack_paths for a in ("pxart", "python", *sessions))
+    ids = list(manifest)
+    for r in (1, 2):
+        (out / "review" / f"walk.verdicts-{r}.json").write_text(json.dumps({i: {"verdict": 3 + (r == 2)} for i in ids}))
+    bench.main(["report", str(out)])
+    results = (out / "results.md").read_text()
+    assert "| walk | 3.50 (runs 3.5-3.5, sd 0.00) | 3.50 (runs 3.5-3.5, sd 0.00) |" in results
+    assert "same score for 2 of 2 renders (100%)" in results
+    assert "within 1 point on 4 of 4 items" in results

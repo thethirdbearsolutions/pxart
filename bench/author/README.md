@@ -1,0 +1,96 @@
+# The authoring bench: does pxart change what a model draws?
+
+This bench gives the same drawing brief to fresh model sessions in different arms:
+- **pxart:** draw with pxart;
+- **python:** draw with plain Python and Pillow;
+- **instructed:** plain Python again, plus one paragraph naming the faults drawers often leave.
+
+Then it measures two things separately:
+- how good the result looks, judged blind by two fresh reviewers;
+- how many checkable faults each run left.
+
+```
+python3 bench/author/run.py all --out runs/my-run --runner 'claude -p --permission-mode acceptEdits'
+```
+
+That one command runs every step:
+- `prepare` writes one folder per session (`sessions/<id>/PROMPT.md` and `work/`);
+- `draw` runs the runner in each folder, with the prompt on stdin;
+- `score` counts faults (`faults.csv`) and packs the renders blind with `pxart review-pack --copies 2`;
+- `judge` gives each pack to two fresh reviewers;
+- `report` writes `results.md`.
+
+`--runner` is any command that reads a prompt on stdin and works in the current folder, as a fresh session each
+time. A run costs one session per drawing and two per brief to judge, so the default grid (the pilot: 2 briefs × 3
+arms × 3 runs) is 18 drawing sessions and 4 reviews. Widen it with `--briefs`, `--arms` and `--runs`.
+
+The steps also run one at a time. You can hand the prompts to drawers yourself instead of passing `--runner` to
+`draw`: `score` reads whatever PNGs are in each `work/out/`. `sessions.json` and the packs' manifests say which
+session is which arm, so keep the run folder away from reviewers and give each reviewer only its pack folder. That is
+what `judge` does.
+
+## Briefs
+
+[`briefs.json`](briefs.json) holds six briefs:
+- `walk`: a 4-frame side walk, 24x32;
+- `lamp`: a street lamp by day and by night, with the flame staying lit;
+- `knight`: a standing figure, 16x24;
+- `grass`: a tile that repeats with no seam;
+- `chest`: a prop;
+- `slime`: a 4-frame bounce.
+
+Each brief gives its palette as colours with suggested keys, and names the PNGs to deliver. A brief's `kind`
+decides which faults it can have. The three arms' instructions are in the same file.
+
+## Faults counted
+
+`score` reads the delivered PNGs, so every arm is measured the same way:
+
+| fault | what it counts |
+|---|---|
+| `missing`, `size` | an output that isn't there or can't be read; one at the wrong size |
+| `off_palette` | an image with any opaque colour outside its palette (the night image against the night palette) |
+| `half_alpha` | an image with pixels that are neither opaque nor clear |
+| `identical` | consecutive frames (the loop's last into its first too) that are pixel-identical |
+| `shuffle` | a walk whose feet (the lowest 6 opaque rows) keep their shape in every frame |
+| `same_stride` | a walk whose frame *i* and frame *i*+n/2 have the same feet, colours and all: the second stride repeats the first, so one leg leads both times |
+| `unlit` | a night lamp with under half the day image's light-coloured pixels |
+| `holes` | a tile with any pixel that isn't opaque |
+
+For pxart runs it also runs `pxart check` on every `.px` and looks for non-ASCII bytes.
+
+## Results: the pilot, 26 Dec 2026
+
+[`results/2026-12-26-pilot/`](results/2026-12-26-pilot/) has the setup:
+- 2 briefs (`walk`, `lamp`), 3 arms and 3 runs each: 18 drawing sessions;
+- the drawers and reviewers were fresh sessions of one model.
+
+It holds the results table, the fault counts, the verdicts, the packs' manifests and every render the reviewers saw.
+
+| brief | pxart | python | instructed |
+|---|---|---|---|
+| lamp | 4.00 (runs 4.0–4.0) | 3.33 (runs 3.0–4.0) | 4.00 (runs 4.0–4.0) |
+| walk | 3.17 (runs 3.0–3.5) | 3.17 (runs 2.5–3.5) | 3.50 (runs 3.0–4.0) |
+
+Reviewers gave both copies of a render the same score every time (36 of 36), and the two reviewers were within a
+point of each other on every item.
+
+**What it shows:**
+- **Quality:** neither arm changed it by more than the spread between runs of the same arm. The largest gap, python
+  against the other two on the lamp, is one run scoring 3 against 4. This matches what the blog posts found
+  with one sprite per cell.
+- **Faults:** no arm left an off-palette colour, a half-transparent pixel, a wrong size, identical consecutive frames,
+  a shuffle or an unlit lamp. Every run met the brief's palette and size.
+- **`same_stride`:** the one fault that did show up. A walk's "other leg forward" frame repeated the first leg-forward
+  frame (or one passing frame repeated the other) in 2 of 3 pxart runs, 2 of 3 python runs and 1 of 3 instructed
+  runs: 5 of 9 walks, 6 frame pairs in all. pxart's tools didn't stop it; `check` passes these files.
+
+**What it doesn't show:**
+- 3 runs an arm is enough to see the spread, not to tell arms apart. A difference smaller than about one point
+  needs the full grid (5+ runs, 6 briefs). The spread here says how many runs that needs.
+- The faults pxart is expected to catch (off-palette, identical frames, a darkened lamp) didn't happen in any arm,
+  with the palette spelled out in the brief. So this pilot can't say pxart cuts them.
+- One model drew and judged everything. Ratings from people, or from another model, may differ.
+
+So of the three statements the bench exists to make, the pilot supports neither "pxart improves quality" nor
+"pxart cuts checkable faults by N". At this size it can say only: no difference shown, with the spread above.
