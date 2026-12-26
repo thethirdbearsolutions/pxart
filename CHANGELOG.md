@@ -18,7 +18,7 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 - **`bench/author/` gives one drawing brief to fresh model sessions with pxart, with plain Python, and with plain
   Python plus a list of common faults, then judges the sprites blind and counts the faults they left.** Its first pilot
-  (18 sprites) found no quality difference beyond the spread between runs (PX-2).
+  (18 sprites) found no quality difference that 3 runs per arm can tell from noise (PX-2).
 
 ### Fixed
 

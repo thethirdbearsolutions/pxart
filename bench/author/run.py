@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shlex
 import shutil
 import statistics
@@ -174,6 +175,13 @@ def opaque_mask(im):
     return [a > 0 for a in im.getchannel("A").tobytes()]
 
 
+def band_diff(a, b, w, h, y0, y1, dx, dy):
+    """Pixels of rows y0..y1 where mask a and mask b shifted by dx,dy differ (off the canvas counts as clear)."""
+    def at(m, x, y):
+        return 0 <= x < w and 0 <= y < h and m[y * w + x]
+    return sum(at(a, x, y) != at(b, x - dx, y - dy) for y in range(y0, y1 + 1) for x in range(w))
+
+
 def feet_band(masks, w, h):
     """The rows of the lowest 6 opaque rows across all frames: where the feet are."""
     low = -1
@@ -190,7 +198,7 @@ def faults_for(brief, files):
     """{fault: count} for one session's PNGs (None for a missing file)."""
     w, h = brief["size"]
     f = {"missing": 0, "size": 0, "off_palette": 0, "half_alpha": 0, "identical": 0, "shuffle": 0, "same_stride": 0, "unlit": 0,
-         "holes": 0}
+         "holes": 0, "off_arm": 0}
     ims = {}
     for name, path in files.items():
         try:
@@ -222,10 +230,10 @@ def faults_for(brief, files):
             moved = 0
             if band:
                 y0, y1 = band
-                for i in range(n):
+                for i in range(n):  # the feet moved if no small shift (a slide, a bob) lines the two bands up
                     a, b = masks[i - 1], masks[i]
-                    diff = sum(a[y * fw + x] != b[y * fw + x] for y in range(y0, y1 + 1) for x in range(fw))
-                    moved += diff >= 3
+                    moved += min(band_diff(a, b, fw, fh, y0, y1, dx, dy)
+                                 for dx in range(-3, 4) for dy in range(-2, 3)) >= 3
             f["shuffle"] = int(moved * 2 < n)  # the feet change in under half of the frame-to-frame steps
             if band and n % 2 == 0:  # the second stride's feet look like the first's, colours and all (3 px or fewer
                 y0, y1 = band        # differ): a viewer can't tell which leg leads, whether one leg leads both times
@@ -241,16 +249,17 @@ def faults_for(brief, files):
     return f
 
 
+def px_files(work):
+    return sorted(p for p in work.rglob("*.px") if "out" not in p.relative_to(work).parts[:1])
+
+
 def px_check(work):
-    """For a pxart session: (files, files pxart check fails, files with a non-ASCII key)."""
-    pxs = sorted(p for p in work.rglob("*.px") if "out" not in p.relative_to(work).parts[:1])
+    """For a pxart session: (files, files pxart check fails, files with a non-ASCII palette key)."""
+    pxs = px_files(work)
     failed = sum(subprocess.run(pxart_cmd() + ["check", str(p)], capture_output=True).returncode != 0 for p in pxs)
-    nonascii = 0
-    for p in pxs:
-        try:
-            p.read_text(encoding="ascii")
-        except UnicodeDecodeError:
-            nonascii += 1
+    keyline = re.compile(r"^(\S)\s+(#|transparent\b)")  # a palette line: one key, then its colour
+    nonascii = sum(any((m := keyline.match(line)) and not m.group(1).isascii()
+                       for line in p.read_text(encoding="utf-8", errors="replace").splitlines()) for p in pxs)
     return len(pxs), failed, nonascii
 
 
@@ -319,6 +328,8 @@ def cmd_score(a):
             print(f"score: session {sid} ({s['brief']}, {s['arm']}, run {s['run']}) is missing {', '.join(gone)}: "
                   "a blank image stands in for each in the pack")
         n, failed, nonascii = px_check(work) if s["arm"] == "pxart" else ("", "", "")
+        # a pxart run with no .px, or a plain run with .px files, didn't stay in its arm
+        f["off_arm"] = int((s["arm"] == "pxart") != bool(px_files(work)))
         rows.append({"session": sid, **s, **f, "px_files": n, "px_check_failed": failed, "non_ascii_px": nonascii})
         src = out / "judge-src" / s["brief"] / s["arm"]
         src.mkdir(parents=True, exist_ok=True)
@@ -351,9 +362,13 @@ def cmd_score(a):
         brief = data["briefs"][b]
         note = "a tile is shown laid 3x3" if brief["kind"] == "tile" else "grey is the transparent background"
         review = REVIEW.format(text=brief["text"], scale=judge_scale(brief), note=note)
-        for r in range(1, REVIEWERS + 1):
-            folder = reviewers_dir(out) / f"{b}-{r}"
-            shutil.copytree(pack, folder)
+        manifest = json.loads((out / "review" / f"{b}.manifest.json").read_text())["items"]
+        for r in range(1, REVIEWERS + 1):  # reviewer r gets copy r of each render: each judges every render once,
+            folder = reviewers_dir(out) / f"{b}-{r}"  # and the two copies' verdicts come from separate reviewers
+            folder.mkdir(parents=True)
+            for iid, item in manifest.items():
+                if item["copy"] == r:
+                    shutil.copytree(pack / iid, folder / iid)
             (folder / "REVIEW.md").write_text(review)
         print(f"packed {b}: {REVIEWERS} reviewer folders, {reviewers_dir(out)}/{b}-1 to -{REVIEWERS}. Give each to a "
               "fresh reviewer (or run `judge DIR --runner CMD`); it reads REVIEW.md and writes verdicts.json there")
@@ -395,7 +410,7 @@ def spread(xs):
     return f"{statistics.mean(xs):.2f} (runs {lo:.2f}-{hi:.2f}, sd {statistics.stdev(xs):.2f})"
 
 
-APPLIES = {"*": {"missing", "size", "off_palette", "half_alpha"},
+APPLIES = {"*": {"missing", "size", "off_palette", "half_alpha", "off_arm"},
            "walk": {"identical", "shuffle", "same_stride"}, "walk-free": {"identical"}, "lit": {"unlit"},
            "tile": {"holes"}}
 
@@ -408,16 +423,20 @@ def cmd_report(a):
     sessions = load_sessions(out)
     faults = list(csv.DictReader(open(out / "faults.csv")))
     lines = ["# Authoring bench results", "",
-             f"{len(sessions)} drawing session(s). Scores are 1-5 from {REVIEWERS} fresh reviewers per brief, each "
-             "seeing every render twice under different ids (review-pack --copies 2). A run's score is the mean of its "
-             f"{REVIEWERS * 2} verdicts; an arm's is the mean of its runs, with the runs' range and sd.", ""]
+             f"{len(sessions)} drawing session(s). Scores are 1-5 from {REVIEWERS} fresh reviewers per brief; the pack holds "
+             "each render twice under different ids (review-pack --copies 2), one copy per reviewer. A run's score is "
+             "the mean of its "
+             "verdicts; an arm's is the mean of its runs, with the runs' range and sd.", ""]
     briefs = sorted({s["brief"] for s in sessions.values()})
     arms = list(dict.fromkeys(s["arm"] for s in sessions.values()))
     agree_lines = []
     problems = []
     lines += ["## Quality", "", "| brief | " + " | ".join(arms) + " |", "|---|" + "---|" * len(arms)]
     for b in briefs:
-        manifest = json.loads((out / "review" / f"{b}.manifest.json").read_text())["items"]
+        mpath = out / "review" / f"{b}.manifest.json"
+        if not mpath.exists():
+            die(f"report: no {mpath}; run `score` first")
+        manifest = json.loads(mpath.read_text())["items"]
         by_session = {}  # session id -> [scores]
         per_item = {}  # (session, copy) -> {reviewer: score}
         for r in range(1, REVIEWERS + 1):
@@ -432,10 +451,13 @@ def cmd_report(a):
                 continue
             if isinstance(v, list):
                 v = {str(x.get("id")): x for x in v if isinstance(x, dict)}
-            extra = sorted(set(v) - set(manifest))
+            extra = sorted(set(v) - set(manifest))  # ids of the other reviewer's copy are fine for a pack judged whole
             if extra:
                 problems.append(f"{b}, reviewer {r}: {len(extra)} id(s) not in the pack, left out: {', '.join(extra[:5])}")
+            own = {i for i in manifest if (p.parent / i).is_dir()} or set(manifest)  # the ids in this reviewer's folder
             for iid, item in manifest.items():
+                if iid not in own:
+                    continue
                 s = verdict_score(v.get(iid))
                 if s is None or not 1 <= s <= 5:
                     problems.append(f"{b}, reviewer {r}: id {iid}: "
@@ -444,21 +466,18 @@ def cmd_report(a):
                     continue
                 sid = Path(item["source"]).stem
                 by_session.setdefault(sid, []).append(s)
-                per_item.setdefault((sid, item["copy"]), {})[r] = s
-            copies = {}
-            for (sid, c), sc in per_item.items():
-                if r in sc:
-                    copies.setdefault(sid, []).append(sc[r])
-            pairs = [xs for xs in copies.values() if len(xs) == 2]
+                per_item.setdefault(sid, {}).setdefault(r, []).append(s)
+            pairs = [sc[r] for sc in per_item.values() if len(sc.get(r, [])) == 2]  # a reviewer given both copies
             if pairs:
                 same = sum(x[0] == x[1] for x in pairs)
                 agree_lines.append(f"- {b}, reviewer {r}: gave both copies of a render the same score for {same} of "
                                    f"{len(pairs)} renders ({100 * same // len(pairs)}%)")
-        both = [sc for sc in per_item.values() if len(sc) == REVIEWERS]
+        both = [[statistics.mean(xs) for xs in sc.values()] for sc in per_item.values() if len(sc) == REVIEWERS]
         if both:
-            near = sum(max(sc.values()) - min(sc.values()) <= 1 for sc in both)
-            agree_lines.append(f"- {b}, reviewer 1 against reviewer 2: within 1 point on {near} of {len(both)} items "
-                               f"({100 * near // len(both)}%)")
+            near = sum(max(sc) - min(sc) <= 1 for sc in both)
+            same = sum(max(sc) == min(sc) for sc in both)
+            agree_lines.append(f"- {b}, reviewer 1 against reviewer 2: the same score on {same} of {len(both)} renders "
+                               f"({100 * same // len(both)}%), within 1 point on {near} ({100 * near // len(both)}%)")
         cells = []
         for m in arms:
             runs = [statistics.mean(by_session[sid]) for sid, s in sessions.items()
@@ -468,11 +487,13 @@ def cmd_report(a):
     lines += ["", "## Reviewer agreement", ""] + (agree_lines or ["- no reviewer gave verdicts"])
     if problems:
         lines += ["", "## Verdicts left out", ""] + [f"- {x}" for x in problems]
-    keys = ["missing", "size", "off_palette", "half_alpha", "identical", "shuffle", "same_stride", "unlit", "holes"]
+    keys = ["missing", "size", "off_palette", "half_alpha", "identical", "shuffle", "same_stride", "unlit", "holes",
+            "off_arm"]
     lines += ["", "## Checkable faults", "",
               "Runs with each fault, out of the arm's runs (a fault counted once per run however often it happens; "
               "`identical` and `same_stride` count frame pairs).", "",
-              "| brief | arm | runs | " + " | ".join(keys) + " | runs with any |", "|---|---|---|" + "---|" * (len(keys) + 1)]
+              "| brief | arm | runs | " + " | ".join(k + " (pairs)" * (k in ("identical", "same_stride")) for k in keys)
+              + " | runs with any |", "|---|---|---|" + "---|" * (len(keys) + 1)]
     for b in briefs:
         for m in arms:
             rs = [r for r in faults if r["brief"] == b and r["arm"] == m]

@@ -127,15 +127,15 @@ def test_prepare_score_report_end_to_end(tmp_path):
     reviewers = tmp_path / "run.reviewers"
     assert sorted(p.name for p in reviewers.iterdir()) == ["walk-1", "walk-2"]
     assert not list(reviewers.rglob("*.json"))  # no manifest where a reviewer can see it
-    ids = sorted(p.name for p in (reviewers / "walk-1").iterdir() if p.is_dir())
-    assert ids == sorted(manifest) and (reviewers / "walk-1" / "REVIEW.md").exists()
-    for r in (1, 2):
+    for r in (1, 2):  # each reviewer gets one copy of each render
+        ids = sorted(p.name for p in (reviewers / f"walk-{r}").iterdir() if p.is_dir())
+        assert ids == sorted(i for i, it in manifest.items() if it["copy"] == r)
+        assert (reviewers / f"walk-{r}" / "REVIEW.md").exists()
         (reviewers / f"walk-{r}" / "verdicts.json").write_text(json.dumps({i: {"verdict": 3 + (r == 2)} for i in ids}))
     bench.main(["report", str(out)])
     results = (out / "results.md").read_text()
     assert "| walk | 3.50 (1 run) | 3.50 (1 run) |" in results
-    assert "same score for 2 of 2 renders (100%)" in results
-    assert "within 1 point on 4 of 4 items" in results
+    assert "the same score on 0 of 2 renders (0%), within 1 point on 2 (100%)" in results
 
 
 def test_operator_mistakes(tmp_path, capsys):
@@ -158,10 +158,63 @@ def test_operator_mistakes(tmp_path, capsys):
     with pytest.raises(SystemExit, match="renders changed"):
         bench.main(["score", str(out)])
     reviewers = tmp_path / "run.reviewers"
-    ids = sorted(p.name for p in (reviewers / "lamp-1").iterdir() if p.is_dir())
-    (reviewers / "lamp-1" / "verdicts.json").write_text(json.dumps({ids[0]: 9, ids[1]: "4/5", "zzz": 3}))
+    ids = [sorted(p.name for p in (reviewers / f"lamp-{r}").iterdir() if p.is_dir()) for r in (1, 2)]
+    (reviewers / "lamp-1" / "verdicts.json").write_text(json.dumps({ids[0][0]: 9, "zzz": 3}))
+    (reviewers / "lamp-2" / "verdicts.json").write_text(json.dumps({ids[1][0]: "4/5"}))
     bench.main(["report", str(out)])
     results = (out / "results.md").read_text()
     assert "9 isn't a score from 1 to 5" in results and "'4/5' isn't a score" in results
-    assert "1 id(s) not in the pack" in results and "lamp, reviewer 2: no verdicts" in results
-    assert "| lamp | python | 1 | 1 | 0 | 0 | 0 | n/a | n/a | n/a | 0 | n/a | 1 |" in results
+    assert "1 id(s) not in the pack" in results and "walk, reviewer 2: no verdicts" in results
+    assert "| lamp | python | 1 | 1 | 0 | 0 | 0 | n/a | n/a | n/a | 0 | n/a | 0 | 1 |" in results
+
+
+def test_a_slid_or_bobbing_pose_is_still_a_shuffle(tmp_path):
+    # one pose, slid 1-2 px or bobbed 1 px from frame to frame: the feet never change shape
+    frames = {}
+    for i, (dx, dy) in enumerate([(0, 0), (1, 0), (2, 0), (0, -1)]):
+        im = Image.new("RGBA", (24, 32), (0, 0, 0, 0))
+        for y in range(4, 22):
+            for x in range(9, 15):
+                im.putpixel((x + dx, y + dy), T)
+        for fx, c in ((9, P), (14, B)):
+            for y in range(22, 31):
+                im.putpixel((fx + dx, y + dy), c)
+        frames[f"walk_{i}.png"] = tmp_path / f"walk_{i}.png"
+        im.save(frames[f"walk_{i}.png"])
+    assert bench.faults_for(BRIEFS["walk"], frames)["shuffle"] == 1
+
+
+def test_tile_holes_and_slime_repeats(tmp_path):
+    g = bench.hexrgb("#3f8a3a") + (255,)
+    im = Image.new("RGBA", (16, 16), g)
+    im.putpixel((5, 5), (0, 0, 0, 0))
+    im.save(tmp_path / "grass.png")
+    assert bench.faults_for(BRIEFS["grass"], {"grass.png": tmp_path / "grass.png"})["holes"] == 1
+    k = bench.hexrgb("#1d2b22") + (255,)
+    files = {}
+    for i, w in enumerate([6, 6, 8, 10]):
+        im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+        for x in range(8 - w // 2, 8 + w // 2):
+            im.putpixel((x, 15), k)
+        files[f"slime_{i}.png"] = tmp_path / f"slime_{i}.png"
+        im.save(files[f"slime_{i}.png"])
+    f = bench.faults_for(BRIEFS["slime"], files)
+    assert f["identical"] == 1 and f["shuffle"] == 0 and f["same_stride"] == 0
+
+
+def test_px_check_off_arm_and_non_ascii_keys(tmp_path):
+    work = tmp_path / "work"
+    (work / "out").mkdir(parents=True)
+    (work / "ok.px").write_text("# caf\u00e9: a comment may be anything\nk #000000\nkk\n", encoding="utf-8")
+    (work / "bad.px").write_text("\u00e9 #000000\n\u00e9\u00e9\n", encoding="utf-8")
+    assert bench.px_check(work) == (2, 1, 1)  # the non-ASCII key fails check; the comment is fine
+    out = tmp_path / "run"
+    bench.main(["prepare", "--out", str(out), "--briefs", "chest", "--arms", "pxart,python", "--runs", "1"])
+    sessions = json.loads((out / "sessions.json").read_text())
+    for sid, s in sessions.items():
+        if s["arm"] == "python":  # a plain run that wrote .px anyway
+            (out / "sessions" / sid / "work" / "chest.px").write_text("k #2b1d32\nk\n")
+    bench.main(["score", str(out)])
+    import csv
+    rows = {r["arm"]: r for r in csv.DictReader(open(out / "faults.csv"))}
+    assert rows["pxart"]["off_arm"] == "1" and rows["python"]["off_arm"] == "1"  # pxart drew no .px; python did
