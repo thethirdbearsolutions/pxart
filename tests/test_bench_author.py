@@ -55,6 +55,16 @@ def test_the_second_stride_repeating_the_first(tmp_path):
     # legs swapped (same silhouette, other colours) are a real stride
     swapped = walk_files(tmp_path, [(8, 15), (11, 12), (15, 8), (12, 11)])
     assert bench.faults_for(BRIEFS["walk"], swapped)["same_stride"] == 0
+    # both legs one colour: swapped, they look the same, so a viewer can't tell which leads
+    one_colour = walk_files(tmp_path, [(8, 15), (11, 12), (15, 8), (12, 11)], colour=P)
+    assert bench.faults_for(BRIEFS["walk"], one_colour)["same_stride"] == 2
+    # a copy with a pixel or two touched still repeats the stride
+    files = walk_files(tmp_path, [(8, 15), (11, 12), (8, 15), (12, 11)])
+    im = Image.open(files["walk_2.png"]).convert("RGBA")
+    im.putpixel((8, 31), B)
+    im.putpixel((15, 31), P)
+    im.save(files["walk_2.png"])
+    assert bench.faults_for(BRIEFS["walk"], files)["same_stride"] == 1
 
 
 def test_off_palette_half_alpha_size_and_missing(tmp_path):

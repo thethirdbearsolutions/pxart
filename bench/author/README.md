@@ -31,6 +31,9 @@ The steps also run one at a time, and the runner is optional:
   `work/out/`, and names any that are missing.
 - Hand each `my-run.reviewers/` folder to a fresh reviewer the same way.
 
+The two copies of a render in a pack have the same pixels (other ids and bytes), so a reviewer can pair them by eye;
+the copy agreement figure says the reviewer is consistent, not that the art is clear.
+
 `sessions.json` and `review/*.manifest.json` say which session is which arm. They stay in the run folder, and a
 reviewer gets only its own reviewer folder. Once a brief is packed, `score` refuses to pack it again from changed
 renders, so reviews can't be of art the fault counts no longer describe.
@@ -59,7 +62,7 @@ decides which faults it can have. The three arms' instructions are in the same f
 | `half_alpha` | an image with pixels that are neither opaque nor clear |
 | `identical` | consecutive frames (the loop's last into its first too) that are pixel-identical |
 | `shuffle` | a walk whose feet (the lowest 6 opaque rows) keep their shape in every frame |
-| `same_stride` | a walk whose frame *i* and frame *i*+n/2 have the same feet, colours and all: the second stride repeats the first, so one leg leads both times |
+| `same_stride` | a walk whose frame *i* and frame *i*+n/2 have feet that look the same, colours and all (3 px or fewer differ): a viewer can't tell which leg leads, whether one leg leads both strides or both legs are one colour |
 | `unlit` | a night lamp with under half the day image's light-coloured pixels |
 | `holes` | a tile with any pixel that isn't opaque |
 
@@ -90,9 +93,13 @@ point of each other on every item.
   with one sprite per cell.
 - **Faults:** no arm left an off-palette colour, a half-transparent pixel, a wrong size, identical consecutive frames,
   a shuffle or an unlit lamp. Every run met the brief's palette and size.
-- **`same_stride`:** the one fault that did show up. A walk's "other leg forward" frame repeated the first leg-forward
-  frame (or one passing frame repeated the other) in 2 of 3 pxart runs, 2 of 3 python runs and 1 of 3 instructed
-  runs: 5 of 9 walks, 6 frame pairs in all. pxart's tools didn't stop it; `check` passes these files.
+- **`same_stride`:** the one fault that did show up. In 5 of 9 walks (2 of 3 pxart runs, 2 of 3 python, 1 of 3
+  instructed; 6 frame pairs in all), a walk's "other leg forward" frame looked like the first leg-forward frame,
+  or one passing frame like the other. Some repeat the stride outright; in others both legs are one colour, so the
+  swap doesn't show. Either way a viewer can't tell which leg leads. pxart's tools didn't flag it: `check` passes
+  these files.
+- `anim`'s `steps:` line measures something related the other way round: it compares strides by shape, and a *low*
+  figure there is a healthy walk. A walk can score low on `steps:` and still have `same_stride`.
 
 **What it doesn't show:**
 - 3 runs an arm is enough to see the spread, not to tell arms apart. A difference smaller than about one point

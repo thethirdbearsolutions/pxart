@@ -43,6 +43,7 @@ REPO = HERE.parent.parent
 BRIEFS = HERE / "briefs.json"
 REVIEWERS = 2
 BG = (184, 184, 184, 255)
+SAME_STRIDE_PX = 3  # feet that differ in this many pixels or fewer look the same at sprite size
 
 
 def pxart_cmd():
@@ -226,10 +227,12 @@ def faults_for(brief, files):
                     diff = sum(a[y * fw + x] != b[y * fw + x] for y in range(y0, y1 + 1) for x in range(fw))
                     moved += diff >= 3
             f["shuffle"] = int(moved * 2 < n)  # the feet change in under half of the frame-to-frame steps
-            if band and n % 2 == 0:  # the second stride's legs, colours and all, are the first's: one leg does all the
-                y0, y1 = band        # walking (a limp), or the "other leg forward" frame repeats the first
-                feet = [im.crop((0, y0, fw, y1 + 1)).tobytes() for im in frames]
-                f["same_stride"] = sum(feet[i] == feet[i + n // 2] for i in range(n // 2))
+            if band and n % 2 == 0:  # the second stride's feet look like the first's, colours and all (3 px or fewer
+                y0, y1 = band        # differ): a viewer can't tell which leg leads, whether one leg leads both times
+                feet = [list(im.crop((0, y0, fw, y1 + 1)).tobytes()) for im in frames]  # or both legs are one colour
+                px = lambda b: [tuple(b[j:j + 4]) for j in range(0, len(b), 4)]
+                f["same_stride"] = sum(sum(p != q for p, q in zip(px(feet[i]), px(feet[i + n // 2]))) <= SAME_STRIDE_PX
+                                       for i in range(n // 2))
     if brief["kind"] == "lit" and len(ims) == len(brief["outputs"]):
         light = {hexrgb(c) for c in brief["light"]}
         day, night = (ims.get(o) for o in brief["outputs"])
@@ -288,7 +291,7 @@ Each folder here holds one image.png: someone's answer to this brief.
 
 > {text}
 
-Each image shows the delivered frames side by side, scaled up {scale} times, on flat grey ({note}).
+Each image shows what was delivered (several frames side by side), scaled up {scale} times, on flat grey ({note}).
 
 Look at every image. Score each from 1 to 5 on how well it does the brief, as pixel art a game could ship:
 1 doesn't do it, 3 does it plainly, 5 does it well. Judge each on its own; the folder names mean nothing.
@@ -324,7 +327,13 @@ def cmd_score(a):
         wr = csv.DictWriter(fh, fieldnames=list(rows[0]))
         wr.writeheader()
         wr.writerows(rows)
-    print(f"wrote {out}/faults.csv: {len(rows)} session(s)")
+    keys = [k for k in rows[0] if k not in ("session", "brief", "arm", "run", "px_files", "px_check_failed",
+                                             "non_ascii_px")]
+    faulty = [r for r in rows if any(int(r[k]) for k in keys)]
+    print(f"wrote {out}/faults.csv: {len(rows)} session(s), {len(faulty)} with a fault")
+    for r in faulty:
+        print(f"  {r['session']} ({r['brief']}, {r['arm']}, run {r['run']}): "
+              + ", ".join(f"{k} {r[k]}" for k in keys if int(r[k])))
     for b in sorted({r["brief"] for r in rows}):
         pack = out / "review" / b
         digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted((out / "judge-src" / b).rglob("*.png"))))
@@ -347,7 +356,7 @@ def cmd_score(a):
             shutil.copytree(pack, folder)
             (folder / "REVIEW.md").write_text(review)
         print(f"packed {b}: {REVIEWERS} reviewer folders, {reviewers_dir(out)}/{b}-1 to -{REVIEWERS}. Give each to a "
-              "fresh reviewer (or run `judge`); it reads REVIEW.md and writes verdicts.json there")
+              "fresh reviewer (or run `judge DIR --runner CMD`); it reads REVIEW.md and writes verdicts.json there")
 
 
 def cmd_judge(a):
