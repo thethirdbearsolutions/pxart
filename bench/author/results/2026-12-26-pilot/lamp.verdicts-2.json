@@ -1,0 +1,20 @@
+{
+"226252f76fa2": {"verdict": 4, "why": "Clear lamp with base, post and glowing lantern; night version keeps the flame lit"},
+"2d023b667fc0": {"verdict": 4, "why": "Clear lamp with base, post and glowing lantern; night version keeps the flame lit"},
+"3028d35453ee": {"verdict": 3, "why": "Reads as a lamp, but stray glow pixels float beside the lantern and the day glass looks washed out"},
+"b6574149a33a": {"verdict": 3, "why": "Reads as a lamp, but stray glow pixels float beside the lantern and the day glass looks washed out"},
+"33d5ee4e3a45": {"verdict": 4, "why": "Solid lamp with a warm flame; glow bleeds a little past the lantern sides"},
+"d7edccbf79f4": {"verdict": 4, "why": "Solid lamp with a warm flame; glow bleeds a little past the lantern sides"},
+"5b974df17ab5": {"verdict": 4, "why": "Clean silhouette, bright glass, good day and night pair"},
+"b5496c54ccad": {"verdict": 4, "why": "Clean silhouette, bright glass, good day and night pair"},
+"60d137ea5633": {"verdict": 4, "why": "Neat post with collar details and a bright lantern; night keeps the light"},
+"be404dd97d10": {"verdict": 4, "why": "Neat post with collar details and a bright lantern; night keeps the light"},
+"702e858519ab": {"verdict": 3, "why": "Candle flame works at night, but by day it's faint on pale glass and hardly seems to glow"},
+"a0d512e6303a": {"verdict": 3, "why": "Candle flame works at night, but by day it's faint on pale glass and hardly seems to glow"},
+"76f562a0d58a": {"verdict": 4, "why": "Well-shaped lantern with a warm glow; clear base and post"},
+"bd7ed039e422": {"verdict": 4, "why": "Well-shaped lantern with a warm glow; clear base and post"},
+"9c3b7b516fb2": {"verdict": 4, "why": "Visible flame shape inside a glowing lantern; good night contrast"},
+"f6859ff1c475": {"verdict": 4, "why": "Visible flame shape inside a glowing lantern; good night contrast"},
+"af98300b8f6c": {"verdict": 4, "why": "Round warm glow in the lantern, clean post and base, works in both palettes"},
+"e3d8aaeb52ff": {"verdict": 4, "why": "Round warm glow in the lantern, clean post and base, works in both palettes"}
+}

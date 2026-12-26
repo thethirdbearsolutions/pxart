@@ -1,0 +1,80 @@
+{
+  "pxart_author_briefs": 1,
+  "briefs": {
+    "walk": {
+      "kind": "walk",
+      "text": "Draw a side-on adventurer walking to the right: a 4-frame walk cycle, each frame 24x32 pixels, on a transparent background. Someone should be able to see the legs stride: one leg forward, passing, the other leg forward, passing.",
+      "size": [24, 32],
+      "outputs": ["walk_0.png", "walk_1.png", "walk_2.png", "walk_3.png"],
+      "palettes": {
+        "base": {
+          "k": "#2b1d32", "s": "#f2c79a", "h": "#6b3e26", "t": "#3a6ea5",
+          "T": "#28507a", "p": "#4a4a58", "b": "#6e4a2f", "w": "#ffffff"
+        }
+      }
+    },
+    "lamp": {
+      "kind": "lit",
+      "text": "Draw a street lamp, 16x32 pixels, on a transparent background: a post on a small base, with a lantern at the top whose flame glows. Make it twice: lamp_day.png in the day palette, and lamp_night.png, the same drawing at night in the night palette. At night the flame and its glow stay lit, in the light colours f and F.",
+      "size": [16, 32],
+      "outputs": ["lamp_day.png", "lamp_night.png"],
+      "light": ["#ffd75e", "#fff3b0"],
+      "palettes": {
+        "day": {
+          "k": "#2b1d32", "m": "#5a6270", "M": "#8a93a3", "B": "#3b4250",
+          "g": "#c9dbe3", "f": "#ffd75e", "F": "#fff3b0"
+        },
+        "night": {
+          "k": "#120e1c", "m": "#2a2f40", "M": "#3e4558", "B": "#1c2030",
+          "g": "#4a5468", "f": "#ffd75e", "F": "#fff3b0"
+        }
+      },
+      "palette_of": {"lamp_day.png": "day", "lamp_night.png": "night"}
+    },
+    "knight": {
+      "kind": "still",
+      "text": "Draw a knight standing, facing the viewer, 16x24 pixels, on a transparent background: helmet, armour, a sword held point down.",
+      "size": [16, 24],
+      "outputs": ["knight.png"],
+      "palettes": {
+        "base": {
+          "k": "#1e1a26", "a": "#8a93a3", "A": "#c8ced8", "d": "#545c6a",
+          "r": "#a8343a", "s": "#f2c79a", "y": "#e8c15a"
+        }
+      }
+    },
+    "grass": {
+      "kind": "tile",
+      "text": "Draw a 16x16 grass tile that repeats with no visible seam when laid in a grid: grass with a few blades and a small flower. Every pixel opaque.",
+      "size": [16, 16],
+      "outputs": ["grass.png"],
+      "palettes": {
+        "base": {"g": "#3f8a3a", "G": "#5fae4b", "d": "#2c6630", "y": "#f2d65a", "w": "#f4f1e8"}
+      }
+    },
+    "chest": {
+      "kind": "still",
+      "text": "Draw a closed wooden treasure chest, 16x16 pixels, on a transparent background, seen slightly from above, with metal bands and a lock.",
+      "size": [16, 16],
+      "outputs": ["chest.png"],
+      "palettes": {
+        "base": {"k": "#2b1d32", "w": "#8a5a32", "W": "#b07a44", "d": "#5e3a22", "m": "#8a93a3", "y": "#e8c15a"}
+      }
+    },
+    "slime": {
+      "kind": "walk-free",
+      "text": "Draw a slime bouncing in place: a 4-frame loop, each frame 16x16 pixels, on a transparent background: squash, rise, top of the bounce, fall. Every frame differs from the one before it.",
+      "size": [16, 16],
+      "outputs": ["slime_0.png", "slime_1.png", "slime_2.png", "slime_3.png"],
+      "palettes": {
+        "base": {"k": "#1d2b22", "g": "#4cc25a", "G": "#8be37a", "d": "#2f8a42", "w": "#ffffff"}
+      }
+    }
+  },
+  "arms": {
+    "pxart": "Draw it with pxart, which is installed: run `pxart -h`, `pxart help FORMAT` and `pxart help DRAWING` first. Author the sprite as .px files in this folder (an animation as one group of frames, such as walk/0 to walk/3), look at your renders as you go (`render`, `sheet`, `check`, and `anim` for an animation), and write each PNG with `pxart render FILE.px:FRAME --plain -o out/NAME.png` (a file of one unnamed grid: `pxart render FILE.px --plain -o out/NAME.png`). Don't draw the pixels with Python or Pillow.",
+    "python": "Draw it with plain Python and Pillow (both installed), writing the PNGs from a script. Don't use pxart. You can look at your own PNGs as you go.",
+    "instructed": "Draw it with plain Python and Pillow (both installed), writing the PNGs from a script. Don't use pxart. You can look at your own PNGs as you go. Before you finish, check these, which drawers often get wrong: use only the palette's colours, with no half-transparent pixels; in an animation, make every frame differ from the one before it; in a walk, move the feet and legs between frames, not only the body (a walk whose feet stay put reads as a shuffle); at night, keep a light's colours lit rather than darkening them."
+  },
+  "pilot": {"briefs": ["walk", "lamp"], "arms": ["pxart", "python", "instructed"], "runs": 3}
+}
