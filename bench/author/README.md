@@ -16,18 +16,24 @@ python3 bench/author/run.py all --out runs/my-run --runner 'claude -p --permissi
 That one command runs every step:
 - `prepare` writes one folder per session (`sessions/<id>/PROMPT.md` and `work/`);
 - `draw` runs the runner in each folder, with the prompt on stdin;
-- `score` counts faults (`faults.csv`) and packs the renders blind with `pxart review-pack --copies 2`;
-- `judge` gives each pack to two fresh reviewers;
-- `report` writes `results.md`.
+- `score` counts faults (`faults.csv`) and packs the renders blind with `pxart review-pack --copies 2`, one copy
+  of each pack per reviewer, in `my-run.reviewers/<brief>-<n>/` beside the run folder, with `REVIEW.md`;
+- `judge` runs the runner in each reviewer folder, and each reviewer writes `verdicts.json` there;
+- `report` reads the verdicts back and writes `results.md`, listing any verdict it left out (a missing file, an id
+  not in the pack, a score outside 1 to 5).
 
 `--runner` is any command that reads a prompt on stdin and works in the current folder, as a fresh session each
 time. A run costs one session per drawing and two per brief to judge, so the default grid (the pilot: 2 briefs × 3
 arms × 3 runs) is 18 drawing sessions and 4 reviews. Widen it with `--briefs`, `--arms` and `--runs`.
 
-The steps also run one at a time. You can hand the prompts to drawers yourself instead of passing `--runner` to
-`draw`: `score` reads whatever PNGs are in each `work/out/`. `sessions.json` and the packs' manifests say which
-session is which arm, so keep the run folder away from reviewers and give each reviewer only its pack folder. That is
-what `judge` does.
+The steps also run one at a time, and the runner is optional:
+- Without `--runner`, hand each `PROMPT.md` to a drawer yourself; `score` reads whatever PNGs are in each
+  `work/out/`, and names any that are missing.
+- Hand each `my-run.reviewers/` folder to a fresh reviewer the same way.
+
+`sessions.json` and `review/*.manifest.json` say which session is which arm. They stay in the run folder, and a
+reviewer gets only its own reviewer folder. Once a brief is packed, `score` refuses to pack it again from changed
+renders, so reviews can't be of art the fault counts no longer describe.
 
 ## Briefs
 
@@ -65,12 +71,13 @@ For pxart runs it also runs `pxart check` on every `.px` and looks for non-ASCII
 - 2 briefs (`walk`, `lamp`), 3 arms and 3 runs each: 18 drawing sessions;
 - the drawers and reviewers were fresh sessions of one model.
 
-It holds the results table, the fault counts, the verdicts, the packs' manifests and every render the reviewers saw.
+It holds the results table, the fault counts, the verdicts (`<brief>.verdicts-<n>.json`), the packs' manifests and
+every render the reviewers saw. These renders were scaled 4x; `score` now scales them so each is at least 192px tall.
 
 | brief | pxart | python | instructed |
 |---|---|---|---|
-| lamp | 4.00 (runs 4.0–4.0) | 3.33 (runs 3.0–4.0) | 4.00 (runs 4.0–4.0) |
-| walk | 3.17 (runs 3.0–3.5) | 3.17 (runs 2.5–3.5) | 3.50 (runs 3.0–4.0) |
+| lamp | 4.00 (runs 4.00–4.00) | 3.33 (runs 3.00–4.00) | 4.00 (runs 4.00–4.00) |
+| walk | 3.17 (runs 3.00–3.50) | 3.17 (runs 2.50–3.50) | 3.50 (runs 3.00–4.00) |
 
 Reviewers gave both copies of a render the same score every time (36 of 36), and the two reviewers were within a
 point of each other on every item.

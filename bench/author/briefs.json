@@ -72,7 +72,7 @@
     }
   },
   "arms": {
-    "pxart": "Draw it with pxart, which is installed: run `pxart -h` and `pxart help recipes` first. Author the sprite as .px files in this folder, look at your renders as you go, and make the PNGs with pxart (`pxart render FILE --plain -o out/NAME.png`, or `export --frames`). Don't draw the pixels with Python or Pillow.",
+    "pxart": "Draw it with pxart, which is installed: run `pxart -h` and `pxart help DRAWING` first. Author the sprite as .px files in this folder (an animation as one group of frames, such as walk/0 to walk/3), look at your renders as you go (`render`, `sheet`, `anim`, `check`), and write each PNG with `pxart render FILE.px:FRAME --plain -o out/NAME.png`. Don't draw the pixels with Python or Pillow.",
     "python": "Draw it with plain Python and Pillow (both installed), writing the PNGs from a script. Don't use pxart. You can look at your own PNGs as you go.",
     "instructed": "Draw it with plain Python and Pillow (both installed), writing the PNGs from a script. Don't use pxart. You can look at your own PNGs as you go. Before you finish, check these, which drawers often get wrong: use only the palette's colours, with no half-transparent pixels; in an animation, make every frame differ from the one before it; in a walk, move the feet and legs between frames, not only the body (a walk whose feet stay put reads as a shuffle); at night, keep a light's colours lit rather than darkening them."
   },

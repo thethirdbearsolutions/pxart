@@ -106,7 +106,7 @@ def test_prepare_score_report_end_to_end(tmp_path):
     for sid, s in sessions.items():
         prompt = (out / "sessions" / sid / "PROMPT.md").read_text()
         assert "out/walk_3.png" in prompt and "#2b1d32" in prompt
-        assert ("pxart help recipes" in prompt) == (s["arm"] == "pxart")
+        assert ("pxart help DRAWING" in prompt) == (s["arm"] == "pxart")
         assert sid not in prompt and s["arm"] not in sid
         walk_files(out / "sessions" / sid / "work" / "out", [(8, 15), (11, 12), (15, 8), (12, 11)])
     bench.main(["score", str(out)])
@@ -114,11 +114,44 @@ def test_prepare_score_report_end_to_end(tmp_path):
     assert len(manifest) == 4  # 2 sessions x 2 copies
     pack_paths = [str(p.relative_to(out / "review" / "walk")) for p in (out / "review" / "walk").rglob("*")]
     assert not any(a in p for p in pack_paths for a in ("pxart", "python", *sessions))
-    ids = list(manifest)
+    reviewers = tmp_path / "run.reviewers"
+    assert sorted(p.name for p in reviewers.iterdir()) == ["walk-1", "walk-2"]
+    assert not list(reviewers.rglob("*.json"))  # no manifest where a reviewer can see it
+    ids = sorted(p.name for p in (reviewers / "walk-1").iterdir() if p.is_dir())
+    assert ids == sorted(manifest) and (reviewers / "walk-1" / "REVIEW.md").exists()
     for r in (1, 2):
-        (out / "review" / f"walk.verdicts-{r}.json").write_text(json.dumps({i: {"verdict": 3 + (r == 2)} for i in ids}))
+        (reviewers / f"walk-{r}" / "verdicts.json").write_text(json.dumps({i: {"verdict": 3 + (r == 2)} for i in ids}))
     bench.main(["report", str(out)])
     results = (out / "results.md").read_text()
-    assert "| walk | 3.50 (runs 3.5-3.5, sd 0.00) | 3.50 (runs 3.5-3.5, sd 0.00) |" in results
+    assert "| walk | 3.50 (1 run) | 3.50 (1 run) |" in results
     assert "same score for 2 of 2 renders (100%)" in results
     assert "within 1 point on 4 of 4 items" in results
+
+
+def test_operator_mistakes(tmp_path, capsys):
+    import pytest
+    out = tmp_path / "run"
+    with pytest.raises(SystemExit, match="at least 1"):
+        bench.main(["prepare", "--out", str(out), "--runs", "0"])
+    with pytest.raises(SystemExit, match="no sessions.json"):
+        bench.main(["score", str(tmp_path / "nothing")])
+    bench.main(["prepare", "--out", str(out), "--briefs", "walk, lamp", "--arms", "python", "--runs", "1"])
+    with pytest.raises(SystemExit, match="isn't empty"):
+        bench.main(["prepare", "--out", str(out)])
+    with pytest.raises(SystemExit, match="run `score` first"):
+        bench.main(["report", str(out)])
+    bench.main(["score", str(out)])  # nothing drawn
+    assert capsys.readouterr().out.count("is missing") == 2
+    sessions = json.loads((out / "sessions.json").read_text())
+    sid = next(k for k, v in sessions.items() if v["brief"] == "walk")
+    walk_files(out / "sessions" / sid / "work" / "out", [(8, 15), (11, 12), (15, 8), (12, 11)])
+    with pytest.raises(SystemExit, match="renders changed"):
+        bench.main(["score", str(out)])
+    reviewers = tmp_path / "run.reviewers"
+    ids = sorted(p.name for p in (reviewers / "lamp-1").iterdir() if p.is_dir())
+    (reviewers / "lamp-1" / "verdicts.json").write_text(json.dumps({ids[0]: 9, ids[1]: "4/5", "zzz": 3}))
+    bench.main(["report", str(out)])
+    results = (out / "results.md").read_text()
+    assert "9 isn't a score from 1 to 5" in results and "'4/5' isn't a score" in results
+    assert "1 id(s) not in the pack" in results and "lamp, reviewer 2: no verdicts" in results
+    assert "| lamp | python | 1 | 1 | 0 | 0 | 0 | n/a | n/a | n/a | 0 | n/a | 1 |" in results

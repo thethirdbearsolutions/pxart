@@ -14,11 +14,13 @@ that reads a prompt and works in a folder (a fresh session each time). Without -
 drawers yourself; `score` reads whatever is in work/out/.
 
 `score` counts each session's checkable faults (faults.csv) and packs the renders blind with `pxart review-pack
---copies 2`, one pack per brief. `judge` gives each pack to two fresh reviewers (REVIEW.md on stdin, the pack folder
-as the working directory), who write verdicts-1.json and verdicts-2.json. `report` joins them back (results.md).
+--copies 2`, one pack per brief. It copies each pack once per reviewer into DIR.reviewers/<brief>-<n>/, beside DIR
+rather than in it, with REVIEW.md: the instructions. `judge` runs the runner in each of those folders (REVIEW.md on
+stdin); each reviewer writes verdicts.json there. Without --runner, give each folder to a fresh reviewer yourself.
+`report` reads every verdicts.json back and joins them to the sessions (results.md).
 
-DIR/sessions.json and the packs' manifests say which session is which arm: keep DIR away from the reviewers, and give
-each one only its pack folder. Needs Pillow and pxart (this repo's pxart.py, or `pxart` on PATH).
+DIR/sessions.json and DIR/review/*.manifest.json say which session is which arm: a reviewer gets only its own
+DIR.reviewers/ folder. Needs Pillow and pxart (this repo's pxart.py).
 """
 import argparse
 import csv
@@ -27,6 +29,7 @@ import json
 import os
 import random
 import shlex
+import shutil
 import statistics
 import subprocess
 import sys
@@ -49,6 +52,26 @@ def pxart_cmd():
 
 def load_briefs():
     return json.loads(BRIEFS.read_text())
+
+
+def die(msg):
+    sys.exit(f"run.py: {msg}")
+
+
+def load_sessions(out):
+    p = Path(out) / "sessions.json"
+    if not p.exists():
+        die(f"{out}: no sessions.json; give the folder `prepare --out` made")
+    return json.loads(p.read_text())
+
+
+def reviewers_dir(out):
+    out = Path(out).resolve()
+    return out.parent / f"{out.name}.reviewers"
+
+
+def split(arg):
+    return [x.strip() for x in arg.split(",") if x.strip()]
 
 
 def hexrgb(h):
@@ -86,18 +109,22 @@ def prompt_for(name, brief, arm_text):
 def cmd_prepare(a):
     data = load_briefs()
     pilot = data.get("pilot", {})
-    briefs = a.briefs.split(",") if a.briefs else pilot.get("briefs", list(data["briefs"]))
-    arms = a.arms.split(",") if a.arms else pilot.get("arms", list(data["arms"]))
-    runs = a.runs or pilot.get("runs", 5)
+    briefs = split(a.briefs) if a.briefs else pilot.get("briefs", list(data["briefs"]))
+    arms = split(a.arms) if a.arms else pilot.get("arms", list(data["arms"]))
+    runs = pilot.get("runs", 5) if a.runs is None else a.runs
+    if runs < 1:
+        die(f"prepare: --runs {runs}: at least 1")
     for b in briefs:
         if b not in data["briefs"]:
-            sys.exit(f"prepare: no brief {b!r}; briefs.json has {', '.join(data['briefs'])}")
+            die(f"prepare: no brief {b!r}; briefs.json has {', '.join(data['briefs'])}")
     for m in arms:
         if m not in data["arms"]:
-            sys.exit(f"prepare: no arm {m!r}; briefs.json has {', '.join(data['arms'])}")
+            die(f"prepare: no arm {m!r}; briefs.json has {', '.join(data['arms'])}")
     out = Path(a.out)
-    if (out / "sessions.json").exists():
-        sys.exit(f"prepare: {out} already has sessions.json; use a new --out")
+    if out.exists() and any(out.iterdir()):
+        die(f"prepare: {out} isn't empty; use a new --out")
+    if reviewers_dir(out).exists():
+        die(f"prepare: {reviewers_dir(out)} exists from an earlier run; use a new --out or remove it")
     rng = random.Random(a.seed)
     sessions = {}
     for b in briefs:
@@ -123,7 +150,7 @@ def run_one(runner, prompt_path, cwd, log_path):
 
 def cmd_draw(a):
     out = Path(a.dir)
-    sessions = json.loads((out / "sessions.json").read_text())
+    sessions = load_sessions(out)
     data = load_briefs()
     todo = []
     for sid, s in sessions.items():
@@ -224,6 +251,11 @@ def px_check(work):
     return len(pxs), failed, nonascii
 
 
+def judge_scale(brief):
+    """Scaled so the frames are at least 192px tall: a 1-pixel detail is then a 6px block or more."""
+    return max(6, -(-192 // brief["size"][1]))
+
+
 def judge_image(brief, files):
     """The image a reviewer sees: the frames side by side, scaled up, on one flat grey."""
     ims = []
@@ -232,7 +264,7 @@ def judge_image(brief, files):
             ims.append(Image.open(files[o]).convert("RGBA"))
         except Exception:
             ims.append(Image.new("RGBA", tuple(brief["size"]), (0, 0, 0, 0)))
-    scale = 6 if max(brief["size"]) <= 16 else 4
+    scale = judge_scale(brief)
     gap = 2
     w = sum(im.width for im in ims) + gap * (len(ims) + 1)
     h = max(im.height for im in ims) + gap * 2
@@ -271,7 +303,7 @@ Then stop.
 
 def cmd_score(a):
     out = Path(a.dir)
-    sessions = json.loads((out / "sessions.json").read_text())
+    sessions = load_sessions(out)
     data = load_briefs()
     rows = []
     for sid, s in sorted(sessions.items(), key=lambda kv: (kv[1]["brief"], kv[1]["arm"], kv[1]["run"])):
@@ -279,6 +311,10 @@ def cmd_score(a):
         work = out / "sessions" / sid / "work"
         files = {o: work / "out" / o for o in brief["outputs"]}
         f = faults_for(brief, {o: p if p.exists() else None for o, p in files.items()})
+        gone = [o for o, p in files.items() if not p.exists()]
+        if gone:
+            print(f"score: session {sid} ({s['brief']}, {s['arm']}, run {s['run']}) is missing {', '.join(gone)}: "
+                  "a blank image stands in for each in the pack")
         n, failed, nonascii = px_check(work) if s["arm"] == "pxart" else ("", "", "")
         rows.append({"session": sid, **s, **f, "px_files": n, "px_check_failed": failed, "non_ascii_px": nonascii})
         src = out / "judge-src" / s["brief"] / s["arm"]
@@ -291,43 +327,43 @@ def cmd_score(a):
     print(f"wrote {out}/faults.csv: {len(rows)} session(s)")
     for b in sorted({r["brief"] for r in rows}):
         pack = out / "review" / b
+        digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted((out / "judge-src" / b).rglob("*.png"))))
+        stamp = out / "review" / f"{b}.judge-src.sha256"
         if pack.exists():
-            print(f"score: {pack} exists, left as it is")
-            continue
+            if stamp.exists() and stamp.read_text().strip() == digest.hexdigest():
+                print(f"score: {b}: the pack is up to date, left as it is")
+                continue
+            die(f"score: {b}: the renders changed since {pack} was packed, so its reviews would be of the old ones; "
+                f"remove {pack}, {out}/review/{b}.* and {reviewers_dir(out)}/{b}-* to pack again")
         subprocess.run(pxart_cmd() + ["review-pack", str(out / "judge-src" / b), "-o", str(pack), "--copies", "2",
                                       "--manifest", str(out / "review" / f"{b}.manifest.json")], check=True,
                        stdout=subprocess.DEVNULL)
+        stamp.write_text(digest.hexdigest() + "\n")
         brief = data["briefs"][b]
-        scale = 6 if max(brief["size"]) <= 16 else 4
         note = "a tile is shown laid 3x3" if brief["kind"] == "tile" else "grey is the transparent background"
-        (out / "review" / f"{b}.REVIEW.md").write_text(REVIEW.format(text=brief["text"], scale=scale, note=note))
-        print(f"packed {pack}: give each of {REVIEWERS} fresh reviewers a copy of it, with {b}.REVIEW.md")
+        review = REVIEW.format(text=brief["text"], scale=judge_scale(brief), note=note)
+        for r in range(1, REVIEWERS + 1):
+            folder = reviewers_dir(out) / f"{b}-{r}"
+            shutil.copytree(pack, folder)
+            (folder / "REVIEW.md").write_text(review)
+        print(f"packed {b}: {REVIEWERS} reviewer folders, {reviewers_dir(out)}/{b}-1 to -{REVIEWERS}. Give each to a "
+              "fresh reviewer (or run `judge`); it reads REVIEW.md and writes verdicts.json there")
 
 
 def cmd_judge(a):
     out = Path(a.dir)
-    jobs = []
-    for review in sorted((out / "review").glob("*.REVIEW.md")):
-        b = review.name[:-len(".REVIEW.md")]
-        for r in range(1, REVIEWERS + 1):
-            target = out / "review" / f"{b}.verdicts-{r}.json"
-            if target.exists():
-                continue
-            folder = out / "review" / f"{b}-reviewer-{r}"
-            if not folder.exists():
-                subprocess.run(["cp", "-r", str(out / "review" / b), str(folder)], check=True)
-                (folder / "REVIEW.md").write_text(review.read_text())
-            jobs.append((folder, target))
+    load_sessions(out)
+    folders = sorted(f for f in reviewers_dir(out).glob("*-*") if (f / "REVIEW.md").exists()
+                     and not (f / "verdicts.json").exists())
+    if not folders and not reviewers_dir(out).exists():
+        die(f"judge: no {reviewers_dir(out)}; run `score` first")
 
-    def one(job):
-        folder, target = job
-        code = run_one(a.runner, folder / "REVIEW.md", folder, folder.parent / f"{folder.name}.log")
-        if (folder / "verdicts.json").exists():
-            target.write_text((folder / "verdicts.json").read_text())
-        return code
+    def one(folder):
+        return run_one(a.runner, folder / "REVIEW.md", folder, folder.parent / f"{folder.name}.log")
     with ThreadPoolExecutor(a.jobs) as pool:
-        list(pool.map(one, jobs))
-    print(f"judge: {len(jobs)} review(s) run")
+        codes = list(pool.map(one, folders))
+    missing = [f.name for f in folders if not (f / "verdicts.json").exists()]
+    print(f"judge: {len(folders)} review(s) run" + (f"; no verdicts.json from {', '.join(missing)}" if missing else ""))
 
 
 # --- report --------------------------------------------------------------------------------------------------------
@@ -345,13 +381,22 @@ def spread(xs):
     if not xs:
         return "-"
     lo, hi = min(xs), max(xs)
-    sd = statistics.stdev(xs) if len(xs) > 1 else 0.0
-    return f"{statistics.mean(xs):.2f} (runs {lo:.1f}-{hi:.1f}, sd {sd:.2f})"
+    if len(xs) == 1:
+        return f"{xs[0]:.2f} (1 run)"
+    return f"{statistics.mean(xs):.2f} (runs {lo:.2f}-{hi:.2f}, sd {statistics.stdev(xs):.2f})"
+
+
+APPLIES = {"*": {"missing", "size", "off_palette", "half_alpha"},
+           "walk": {"identical", "shuffle", "same_stride"}, "walk-free": {"identical"}, "lit": {"unlit"},
+           "tile": {"holes"}}
 
 
 def cmd_report(a):
     out = Path(a.dir)
-    sessions = json.loads((out / "sessions.json").read_text())
+    data = load_briefs()
+    if not (out / "faults.csv").exists():
+        die(f"report: no {out}/faults.csv; run `score` first")
+    sessions = load_sessions(out)
     faults = list(csv.DictReader(open(out / "faults.csv")))
     lines = ["# Authoring bench results", "",
              f"{len(sessions)} drawing session(s). Scores are 1-5 from {REVIEWERS} fresh reviewers per brief, each "
@@ -360,21 +405,33 @@ def cmd_report(a):
     briefs = sorted({s["brief"] for s in sessions.values()})
     arms = list(dict.fromkeys(s["arm"] for s in sessions.values()))
     agree_lines = []
+    problems = []
     lines += ["## Quality", "", "| brief | " + " | ".join(arms) + " |", "|---|" + "---|" * len(arms)]
     for b in briefs:
         manifest = json.loads((out / "review" / f"{b}.manifest.json").read_text())["items"]
         by_session = {}  # session id -> [scores]
         per_item = {}  # (session, copy) -> {reviewer: score}
         for r in range(1, REVIEWERS + 1):
-            p = out / "review" / f"{b}.verdicts-{r}.json"
+            p = reviewers_dir(out) / f"{b}-{r}" / "verdicts.json"
             if not p.exists():
+                problems.append(f"{b}, reviewer {r}: no verdicts ({p})")
                 continue
-            v = json.loads(p.read_text())
+            try:
+                v = json.loads(p.read_text())
+            except json.JSONDecodeError as e:
+                problems.append(f"{b}, reviewer {r}: {p} isn't JSON ({e})")
+                continue
             if isinstance(v, list):
-                v = {x["id"]: x for x in v}
+                v = {str(x.get("id")): x for x in v if isinstance(x, dict)}
+            extra = sorted(set(v) - set(manifest))
+            if extra:
+                problems.append(f"{b}, reviewer {r}: {len(extra)} id(s) not in the pack, left out: {', '.join(extra[:5])}")
             for iid, item in manifest.items():
                 s = verdict_score(v.get(iid))
-                if s is None:
+                if s is None or not 1 <= s <= 5:
+                    problems.append(f"{b}, reviewer {r}: id {iid}: "
+                                    + ("no score" if iid not in v else f"{v.get(iid)!r} isn't a score from 1 to 5")
+                                    + ", left out")
                     continue
                 sid = Path(item["source"]).stem
                 by_session.setdefault(sid, []).append(s)
@@ -399,7 +456,9 @@ def cmd_report(a):
                     if s["brief"] == b and s["arm"] == m and by_session.get(sid)]
             cells.append(spread(runs))
         lines.append(f"| {b} | " + " | ".join(cells) + " |")
-    lines += ["", "## Reviewer agreement", ""] + agree_lines
+    lines += ["", "## Reviewer agreement", ""] + (agree_lines or ["- no reviewer gave verdicts"])
+    if problems:
+        lines += ["", "## Verdicts left out", ""] + [f"- {x}" for x in problems]
     keys = ["missing", "size", "off_palette", "half_alpha", "identical", "shuffle", "same_stride", "unlit", "holes"]
     lines += ["", "## Checkable faults", "",
               "Runs with each fault, out of the arm's runs (a fault counted once per run however often it happens; "
@@ -408,10 +467,13 @@ def cmd_report(a):
     for b in briefs:
         for m in arms:
             rs = [r for r in faults if r["brief"] == b and r["arm"] == m]
-            cols = [str(sum(int(r[k]) > 0 for r in rs)) if k not in ("identical", "same_stride") else str(sum(int(r[k]) for r in rs))
-                    for k in keys]
+            kind = data["briefs"][b]["kind"]
+            cols = ["n/a" if k not in APPLIES.get(kind, APPLIES["*"]) and k not in APPLIES["*"]
+                    else str(sum(int(r[k]) > 0 for r in rs)) if k not in ("identical", "same_stride")
+                    else str(sum(int(r[k]) for r in rs)) for k in keys]
             anyf = sum(any(int(r[k]) > 0 for k in keys) for r in rs)
             lines.append(f"| {b} | {m} | {len(rs)} | " + " | ".join(cols) + f" | {anyf} |")
+    lines += ["", "n/a: a fault this brief can't have (a shuffle in a still, holes outside a tile)."]
     pxr = [r for r in faults if r["arm"] == "pxart"]
     if pxr:
         lines += ["", f"pxart runs: {sum(int(r['px_files'] or 0) for r in pxr)} .px file(s), "
@@ -419,6 +481,8 @@ def cmd_report(a):
                   f"{sum(int(r['non_ascii_px'] or 0) for r in pxr)} with a non-ASCII byte."]
     (out / "results.md").write_text("\n".join(lines) + "\n")
     print(f"wrote {out}/results.md")
+    for x in problems:
+        print(f"report: {x}")
 
 
 def cmd_all(a):
@@ -438,7 +502,7 @@ def main(argv=None):
         q.add_argument("--out", required=True)
         q.add_argument("--briefs", help="comma-separated (default: briefs.json's pilot)")
         q.add_argument("--arms", help="comma-separated (default: briefs.json's pilot)")
-        q.add_argument("--runs", type=int, help="runs per brief per arm (default: briefs.json's pilot)")
+        q.add_argument("--runs", type=int, help="runs per brief per arm, 1 or more (default: briefs.json's pilot)")
         q.add_argument("--seed", default=None)
         if name == "all":
             q.add_argument("--runner", required=True)

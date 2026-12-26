@@ -6,8 +6,8 @@
 
 | brief | pxart | python | instructed |
 |---|---|---|---|
-| lamp | 4.00 (runs 4.0-4.0, sd 0.00) | 3.33 (runs 3.0-4.0, sd 0.58) | 4.00 (runs 4.0-4.0, sd 0.00) |
-| walk | 3.17 (runs 3.0-3.5, sd 0.29) | 3.17 (runs 2.5-3.5, sd 0.58) | 3.50 (runs 3.0-4.0, sd 0.50) |
+| lamp | 4.00 (runs 4.00-4.00, sd 0.00) | 3.33 (runs 3.00-4.00, sd 0.58) | 4.00 (runs 4.00-4.00, sd 0.00) |
+| walk | 3.17 (runs 3.00-3.50, sd 0.29) | 3.17 (runs 2.50-3.50, sd 0.58) | 3.50 (runs 3.00-4.00, sd 0.50) |
 
 ## Reviewer agreement
 
@@ -24,11 +24,13 @@ Runs with each fault, out of the arm's runs (a fault counted once per run howeve
 
 | brief | arm | runs | missing | size | off_palette | half_alpha | identical | shuffle | same_stride | unlit | holes | runs with any |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| lamp | pxart | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| lamp | python | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| lamp | instructed | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| walk | pxart | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 2 |
-| walk | python | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 2 |
-| walk | instructed | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
+| lamp | pxart | 3 | 0 | 0 | 0 | 0 | n/a | n/a | n/a | 0 | n/a | 0 |
+| lamp | python | 3 | 0 | 0 | 0 | 0 | n/a | n/a | n/a | 0 | n/a | 0 |
+| lamp | instructed | 3 | 0 | 0 | 0 | 0 | n/a | n/a | n/a | 0 | n/a | 0 |
+| walk | pxart | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 3 | n/a | n/a | 2 |
+| walk | python | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | n/a | n/a | 2 |
+| walk | instructed | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | n/a | n/a | 1 |
+
+n/a: a fault this brief can't have (a shuffle in a still, holes outside a tile).
 
 pxart runs: 6 .px file(s), 0 failing `pxart check`, 0 with a non-ASCII byte.
