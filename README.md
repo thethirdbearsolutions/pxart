@@ -492,7 +492,9 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
 
 [`js/px.ts`](js/px.ts) is a TypeScript reader for `.px`, with no dependencies, for drawing sprites
 in a web page or a game without shipping PNGs. It reads palettes, variants, frames, `@palette`
-imports and `.map` files, and gives each frame as RGBA bytes, an SVG, or a canvas drawing:
+imports and `.map` files, and gives each frame as RGBA bytes, an SVG, or a canvas drawing. It is
+TypeScript: node 22.18 or newer runs it as is, and a page loads it through your bundler (esbuild, Vite, tsc),
+since browsers don't run `.ts` files:
 
 ```ts
 import { resolvePx, paletteFor, frameRgba } from './px.ts';

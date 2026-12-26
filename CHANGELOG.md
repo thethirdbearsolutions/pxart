@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-26
+
+### Fixed
+
+- **`js/px.ts` now gives a fully transparent color with its own red, green and blue (`#ff000000`), as pxart
+  renders it,** so its RGBA bytes match pxart's for every color. Its parity test also skips cleanly on a machine
+  without node (PX-26).
+
 ## 2026-12-10
 
 ### Fixed

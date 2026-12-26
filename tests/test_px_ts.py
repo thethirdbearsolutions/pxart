@@ -55,7 +55,6 @@ def skip(reason):
 def test_px_ts_draws_every_example_as_pxart_does():
     if not NODE:
         skip("node isn't installed")
-def test_px_ts_draws_every_example_as_pxart_does():
     files = example_files()
     with tempfile.TemporaryDirectory() as tmp:
         proc = subprocess.run(
