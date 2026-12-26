@@ -8,7 +8,18 @@ small command, with its output and its picture.
 
 ## Start here
 
-Go in order the first time; each one leans a little on the ones before it.
+If you already have sprites (a pack of PNGs, or `.px` files someone else drew), start with what pxart checks,
+recolors and exports:
+
+1. [01 · Format basics](01-format): what a `.px` file is; draw a gem by hand.
+2. [09 · Checking](09-check): read `check`'s messages and fix a broken file.
+3. [02 · Animation](02-animation): check a walk frame by frame with `anim`.
+4. [07 · Import from PNG](07-import): cut a sprite sheet into frames, and prove it lossless.
+5. [03 · Palette variants](03-variants): the same drawing by day, at dusk and at night.
+6. [08 · Export](08-export): hand your art to Aseprite, Tiled or anything that reads PNGs.
+7. [05 · Compose across packs](05-compose): one scene from three packs whose colors clash.
+
+To go through all ten, go in number order: each one leans a little on the ones before it.
 
 1. [01 · Format basics](01-format): what a `.px` file is; draw a gem by hand.
 2. [02 · Animation](02-animation): frames, timing and pivots; check a walk frame by frame.
@@ -46,16 +57,16 @@ here would overwrite the files it comes with.
 
 | | Example | You'll use |
 |---|---|---|
-| <img src="01-format/barrel.preview.png" width="96"> | [01 · Format basics](01-format) | palette lines and a grid; `@palette`; `render`; `palette --import` |
-| <img src="02-animation/walk.gif" width="160"> | [02 · Animation](02-animation) | `@anim`, `@frame`, ms, pivots; `sheet`; `anim` and its numbers; `onion --feet` |
+| <img src="09-check/fixed.png" width="200"> | [09 · Checking](09-check) | `check` and its error codes; `stats --colors` |
+| <img src="07-import/imported.png" width="200"> | [07 · Import from PNG](07-import) | `from-png --grid`; `diff`, and `diff -o` for a picture |
 | <img src="03-variants/panels.x4.png" width="200"> | [03 · Palette variants](03-variants) | `@variant`, `%VARIANT`; `palette --derive-from --keep-lit`, `--add`; the palette listing |
-| <img src="04-drawing/chest.preview.png" width="96"> | [04 · Drawing tools](04-drawing) | `new`, `rect`, `poly`, `shade`, `line`, `flood`, `ellipse`, `outline` |
+| <img src="10-map-variants/pond.x2.png" width="200"> | [10 · Map variants](10-map-variants) | variant lists in a `.map` legend; how a cell picks; weighting; animated tiles with `export --tiled` |
+| <img src="08-export/alchemist.x4.png" width="160"> | [08 · Export](08-export) | `export --aseprite`, `--tiled`, `--frames` |
 | <img src="05-compose/dock-dusk.x4.png" width="200"> | [05 · Compose across packs](05-compose) | `compose`, the `E_KEY_CONFLICT` error, `--rekey`, `--variant-map` |
 | <img src="06-scene/glade-dusk.x2.png" width="200"> | [06 · Scenes and maps](06-scene) | a layered `.map`; `check`; `scene --map`, `--variant dusk`; `compose --map` |
-| <img src="07-import/imported.png" width="200"> | [07 · Import from PNG](07-import) | `from-png --grid`; `diff`, and `diff -o` for a picture |
-| <img src="08-export/alchemist.x4.png" width="160"> | [08 · Export](08-export) | `export --aseprite`, `--tiled`, `--frames` |
-| <img src="09-check/fixed.png" width="200"> | [09 · Checking](09-check) | `check` and its error codes; `stats --colors` |
-| <img src="10-map-variants/pond.x2.png" width="200"> | [10 · Map variants](10-map-variants) | variant lists in a `.map` legend; how a cell picks; weighting; animated tiles with `export --tiled` |
+| <img src="01-format/barrel.preview.png" width="96"> | [01 · Format basics](01-format) | palette lines and a grid; `@palette`; `render`; `palette --import` |
+| <img src="02-animation/walk.gif" width="160"> | [02 · Animation](02-animation) | `@anim`, `@frame`, ms, pivots; `sheet`; `anim` and its numbers; `onion --feet` |
+| <img src="04-drawing/chest.preview.png" width="96"> | [04 · Drawing tools](04-drawing) | `new`, `rect`, `poly`, `shade`, `line`, `flood`, `ellipse`, `outline` |
 
 
 ## How these stay correct
