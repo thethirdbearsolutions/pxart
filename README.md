@@ -2,7 +2,8 @@
 
 Pixel art as text, with a linter and a build pipeline for sprite sets. A sprite is a small plain-text file (a
 palette, then a grid of characters) that renders to PNG. Because it's text, git can diff it, an edit is a few
-changed rows rather than a redrawn image, and pxart can check it for the faults that are easy to miss by eye.
+changed rows rather than a redrawn image, and pxart can check it for specific faults: a stray key, a repeated frame,
+a gap in an outline.
 
 Docs, tutorials and the command reference: **[pxart.thirdbearsolutions.com](https://pxart.thirdbearsolutions.com)**.
 
@@ -26,16 +27,18 @@ What it's for:
   its palette file but leaves its own keys at their day colours. `anim` measures what moved in each frame once
   the whole-body bob is removed, so a walk whose feet never move shows up as a number.
 - **Diff and edit:** `diff` shows what changed between two versions. Commands like `set`, `recolor`, `shift`,
-  `flip` and `paste` change a few rows of a file, not the whole sprite.
+  `flip` and `paste` edit a file in place, so a change is a text diff you can review, not a redrawn image.
 - **Recolor a whole set:** palette files shared by every sprite, `@variant` recolors, and `palette --derive-from`
   to build a dusk or night across a set with its lamps kept lit.
 - **Build and export:** compose sprites across packs, lay out scenes from text tilemaps, and export to Aseprite,
   Tiled, plain PNG frames or a pixel font. [`js/px.ts`](js/px.ts) draws `.px` in a browser, so a game can ship
-  the text instead of PNGs.
+  the text instead of PNGs; [`bench/load`](bench/load/README.md) measures when that loads faster (on slow links)
+  and when it doesn't.
 
-**What it doesn't do:** it doesn't make the drawing better. In the blog's tests, and in this repo's
-[authoring bench](bench/author/README.md), sprites a model drew with pxart scored about the same as sprites it
-drew with plain Python and Pillow. Runs of the same setup differed by more than the two tools did. Use pxart to
+**What it doesn't do:** it doesn't make the drawing better. In the tests on the
+[blog](https://pxart.thirdbearsolutions.com), and in this repo's [authoring bench](bench/author/README.md), sprites a
+model drew with pxart scored about the same as sprites it drew with plain Python and Pillow: the gap between the
+tools was no larger than the gap between runs of the same setup. Use pxart to
 catch and fix specific faults, keep a set consistent and get it into a game. Don't expect it to raise the art.
 
 When you do draw with it, `render` shows a preview with a pixel grid and coordinate rulers, and `anim` and

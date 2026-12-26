@@ -1,9 +1,9 @@
 # Examples
 
 Ten short tutorials, each in its own folder, each ending with a picture you made. They
-start from what a `.px` sprite file is and build up to animations, day-and-night
-palettes, whole scenes, and getting art in and out of other tools. Every step is one
-small command, with its output and its picture.
+cover checking sprites, getting art in and out of other tools, day-and-night palettes,
+whole scenes, animation and drawing. Every step is one small command, with its output
+and its picture.
 
 
 ## Start here
@@ -11,13 +11,13 @@ small command, with its output and its picture.
 If you already have sprites (a pack of PNGs, or `.px` files someone else drew), start with what pxart checks,
 recolors and exports:
 
-1. [01 · Format basics](01-format): what a `.px` file is; draw a gem by hand.
-2. [09 · Checking](09-check): read `check`'s messages and fix a broken file.
-3. [02 · Animation](02-animation): check a walk frame by frame with `anim`.
-4. [07 · Import from PNG](07-import): cut a sprite sheet into frames, and prove it lossless.
-5. [03 · Palette variants](03-variants): the same drawing by day, at dusk and at night.
-6. [08 · Export](08-export): hand your art to Aseprite, Tiled or anything that reads PNGs.
-7. [05 · Compose across packs](05-compose): one scene from three packs whose colors clash.
+1. [01 · Format basics](01-format): what a `.px` file is.
+2. [07 · Import from PNG](07-import): cut a sprite sheet into frames, and prove it lossless.
+3. [09 · Checking](09-check): read `check`'s messages and fix a broken file ([02 · Animation](02-animation) covers
+   the `@anim` frames it uses, and `anim` for a walk).
+4. [03 · Palette variants](03-variants): the same drawing by day, at dusk and at night.
+5. [08 · Export](08-export): hand your art to Aseprite, Tiled or anything that reads PNGs.
+6. [05 · Compose across packs](05-compose): one scene from three packs whose colors clash.
 
 To go through all ten, go in number order: each one leans a little on the ones before it.
 
