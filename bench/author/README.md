@@ -69,7 +69,9 @@ For pxart runs it also runs `pxart check` on every `.px` and looks for non-ASCII
 
 [`results/2026-12-26-pilot/`](results/2026-12-26-pilot/) has the setup:
 - 2 briefs (`walk`, `lamp`), 3 arms and 3 runs each: 18 drawing sessions;
-- the drawers and reviewers were fresh sessions of one model.
+- the drawers and reviewers were fresh sessions of one model;
+- the pxart arm's prompt then pointed at `pxart help recipes` and offered `export --frames` for the PNGs. It now
+  points at `pxart help DRAWING` and `render --plain`, which writes the file names a brief asks for.
 
 It holds the results table, the fault counts, the verdicts (`<brief>.verdicts-<n>.json`), the packs' manifests and
 every render the reviewers saw. These renders were scaled 4x; `score` now scales them so each is at least 192px tall.
