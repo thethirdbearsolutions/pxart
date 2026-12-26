@@ -16,25 +16,30 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Added
 
-- **`recolor --circle CX,CY,R [--dither N]` repaints keys only inside a circle, with a dithered edge like `mask`'s,**
-  so a lamp's lit zone is one command instead of a recolor, mask and paste per ring. The centre can lie off the frame,
-  `--circle` repeats, and in a file of several frames you name one (`FILE:FRAME`), as with `--region` (PX-51).
+- **`recolor` can now repaint colours inside a circle: where a lamp's light falls, in one command.** `--circle X,Y,R`
+  is the centre (even off the sprite) and radius in pixels; `--dither N` scatters the outer N pixels. Here keys `w` and
+  `d` become their lit `W` and `D` (PX-51).
 
-- **`bench/author/` gives one drawing brief to fresh model sessions with pxart, with plain Python, and with plain
-  Python plus a list of common faults, then judges the sprites blind and counts the faults they left.** Its first pilot
-  (18 sprites) found no quality difference that 3 runs per arm can tell from noise (PX-2).
+  ```
+  pxart recolor crate.px:crate w=W d=D --circle -10,-8,20 --dither 4
+  ```
+
+- **The repo has a new benchmark, `bench/author/`, that tests whether an AI model draws better sprites with pxart
+  than with plain Python.** AI reviewers who don't know which tool made which sprite judge them, and it counts mistakes
+  such as off-palette colours. Its first small run found no clear difference (PX-2).
 
 ### Changed
 
 - **The README and `pxart -h` now say what pxart is for: checking, diffing, editing, recoloring and exporting sprite
-  sets.** The README also says plainly that it doesn't make the drawing better. The examples index opens with a short
-  path through checking, import, variants and export for people who already have sprites (PX-3).
+  sets.** The README also says plainly that it doesn't make the drawing better. The tutorials' index (`examples/`)
+  opens with a short path for people who already have sprites: checking, importing PNGs, day and night palettes,
+  exporting (PX-3).
 
 ### Fixed
 
-- **`js/px.ts` now gives a fully transparent color with its own red, green and blue (`#ff000000`), as pxart
-  renders it,** so its RGBA bytes match pxart's for every color. Its parity test also skips cleanly on a machine
-  without node (PX-26).
+- **`js/px.ts`, pxart's reader for drawing `.px` files in a web page, now matches pxart exactly for a colour
+  written fully transparent with a hue, such as `#ff000000`.** It used to drop the hue. You'd only notice if your page
+  blends or reads those pixels (PX-26).
 
 ## 2026-12-10
 
