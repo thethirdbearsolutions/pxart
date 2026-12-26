@@ -1618,6 +1618,15 @@ def test_recolor_circle_off_the_frame_and_union(tmp_path, capsys):
     assert g[0][0] == g[7][7] == "W" and g[3][3] == "k"
 
 
+def test_recolor_circle_that_misses_the_frame_says_how_far(tmp_path, capsys):
+    p = square(tmp_path, 8, extra="W #ffffff\n")
+    assert run("recolor", p, "k=W", "--circle", "3,-10,8") == 0
+    out = capsys.readouterr().out
+    assert "--circle 3,-10,8 doesn't reach the frame: its nearest pixel is 10.0 px" in out and "radius of 10" in out
+    assert run("recolor", p, "k=W", "--circle", "3,-10,10") == 0
+    assert "doesn't reach" not in capsys.readouterr().out and pxart.parse(p).frames[0].grid[0][3] == "W"
+
+
 def test_recolor_circle_errors(tmp_path):
     p = square(tmp_path, 8, extra="W #ffffff\n")
     assert "not both" in run_err("recolor", p, "k=W", "--circle", "1,1,2", "--region", "0,0,2,2")

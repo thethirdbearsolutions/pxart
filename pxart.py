@@ -7068,6 +7068,12 @@ def cmd_recolor(a):
                  + (f", or free {v!r} in the same call: '{v}>{free[0]}' {m!r}" if free and v in doc.palette else ""))
         fail("E_BAD_ARG", f"recolor: {m!r} needs a new key, and {v!r} is already one ({fmt_color(pal[v])}): " + new
              + (f", or free {v!r} in the same call: '{v}>{free[0]}' {m!r}" if free and v in doc.palette else ""))
+    for cx, cy, r in circles:  # a circle that reaches no pixel of any chosen frame repaints nothing: say how far off
+        near = min(math.hypot(min(max(cx, 0), f.size[0] - 1) - cx, min(max(cy, 0), f.size[1] - 1) - cy)
+                   for f in frames)
+        if near > r:
+            print(f"note: --circle {cx:g},{cy:g},{r:g} doesn't reach the frame: its nearest pixel is {near:.1f} px "
+                  f"from the centre; a radius of {math.ceil(near)} or more touches it")
     for f in frames:
         f.grid = ["".join(moves.get(c, c) if inside(f, x, y) else c
                           for x, c in enumerate(row)) for y, row in enumerate(f.grid)]
