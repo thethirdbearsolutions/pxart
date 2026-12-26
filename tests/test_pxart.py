@@ -1593,6 +1593,48 @@ def test_mask_dither_band(tmp_path):
     assert 0 < kept < len(band)  # partly kept: a dither, not a hard edge
 
 
+def test_recolor_circle_repaints_what_mask_keeps(tmp_path):
+    # recolor --circle repaints exactly the pixels mask --keep-circle keeps, dither band included
+    for circle, dither in (("7.5,7.5,6", None), ("12,12,10", "4"), ("-3,-2,14", "5")):
+        p, q = square(tmp_path, 24, "a.px", "W #ffffff\n"), square(tmp_path, 24, "b.px", "W #ffffff\n")
+        extra = ["--dither", dither] if dither else []
+        assert run("recolor", p, "k=W", "--circle", circle, *extra) == 0
+        assert run("mask", q, "--keep-circle", circle, *extra) == 0
+        repainted = [[c == "W" for c in row] for row in pxart.parse(p).frames[0].grid]
+        kept = [[c == "k" for c in row] for row in pxart.parse(q).frames[0].grid]
+        assert repainted == kept and any(map(any, kept))
+
+
+def test_recolor_circle_off_the_frame_and_union(tmp_path, capsys):
+    # a lamp up and left of the sprite lights only its near corner; two circles repaint their union
+    p = square(tmp_path, 8, extra="W #ffffff\n")
+    assert run("recolor", p, "k=W", "--circle", "-2,-2,4") == 0
+    g = pxart.parse(p).frames[0].grid
+    assert g[0][:2] == "WW" and g[0][3:] == "kkkkk" and g[7] == "kkkkkkkk"
+    assert "repainted" in capsys.readouterr().out
+    q = square(tmp_path, 8, "q.px", "W #ffffff\n")
+    assert run("recolor", q, "k=W", "--circle", "0,0,1", "--circle", "7,7,1") == 0
+    g = pxart.parse(q).frames[0].grid
+    assert g[0][0] == g[7][7] == "W" and g[3][3] == "k"
+
+
+def test_recolor_circle_errors(tmp_path):
+    p = square(tmp_path, 8, extra="W #ffffff\n")
+    assert "not both" in run_err("recolor", p, "k=W", "--circle", "1,1,2", "--region", "0,0,2,2")
+    assert "--dither N wants N >= 1 and --circle" in run_err("recolor", p, "k=W", "--dither", "2")
+    assert "--dither N wants N >= 1" in run_err("recolor", p, "k=W", "--circle", "1,1,2", "--dither", "0")
+    assert "wants cx,cy,r" in run_err("recolor", p, "k=W", "--circle", "1,1")
+    assert "r can't be negative" in run_err("recolor", p, "k=W", "--circle", "1,1,-2")
+    assert "--circle only applies to key=key repaints" in run_err("recolor", p, "k=#ff0000", "--circle", "1,1,2")
+
+
+def test_recolor_circle_needs_a_frame_on_a_file_of_several(tmp_path):
+    p = write(tmp_path, "two.px", "k #000000\nW #ffffff\n@frame a\nkk\n@frame b\nkk\n")
+    assert "E_SELECT" in run_err("recolor", p, "k=W", "--circle", "0,0,1")
+    assert run("recolor", f"{p}:a", "k=W", "--circle", "0,0,0.5") == 0
+    assert [f.grid for f in pxart.parse(p).frames] == [["Wk"], ["kk"]]
+
+
 def test_mask_dither_falls_off_outward(tmp_path):
     p = square(tmp_path, 40)
     assert run("mask", p, "--keep-circle", "20,20,18", "--dither", "8") == 0
@@ -23851,8 +23893,9 @@ def test_help_all_does_not_grow(capsys):
     # 78209 with check's note on an ms= in no animation (PX-83), in two lines.
     # 78272 with compose's note that check's unused keys skip a @ramp's (PX-84), in a line.
     # 78324 with compose's rule that an existing OUT gains its layers' ramps (PX-85), in a clause.
+    # 78626 with recolor --circle and --dither (PX-51), a dithered lit zone in one call, in four lines.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78324
+    assert len(capsys.readouterr().out.encode()) <= 78626
 
 
 def test_help_says_each_shared_rule_once():
@@ -29264,7 +29307,7 @@ def test_recolor_new_key_color_when_its_name_was_freed(tmp_path):
 
 def test_recolor_help_names_the_new_key_color_and_variant(capsys):
     doc = " ".join(pxart.__doc__.split())
-    assert "[--region x,y,w,h] [--variant V]" in doc and "c=#hex, c=d and 'b>t' t=#hex share a call" in doc
+    assert "[--region x,y,w,h | --circle cx,cy,r [--dither N]] [--variant V]" in doc and "c=#hex, c=d and 'b>t' t=#hex share a call" in doc
     assert run("recolor", "-h") == 0
     assert "'b>t' t=#hex gives the new key t a V color of its own" in " ".join(capsys.readouterr().out.split())
 

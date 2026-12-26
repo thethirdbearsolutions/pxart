@@ -14,6 +14,12 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ## 2026-12-26
 
+### Added
+
+- **`recolor --circle CX,CY,R [--dither N]` repaints keys only inside a circle, with a dithered edge like `mask`'s,**
+  so a lamp's lit zone is one command instead of a recolor, mask and paste per ring. The centre can lie off the frame,
+  and `--circle` repeats (PX-51).
+
 ### Fixed
 
 - **`js/px.ts` now gives a fully transparent color with its own red, green and blue (`#ff000000`), as pxart

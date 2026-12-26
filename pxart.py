@@ -472,7 +472,8 @@ EDITING (writes .px; -o defaults to editing the input in place)
       imported keys it uses become key lines, with their variant colors, and the @palette
       lines go (an imported @ramp comes too, with all its keys). OUT renders exactly like the
       source frames, in every variant.
-  recolor FILE a=b ['a<>b'] ['a>b'] [c=#rrggbb] [-o OUT] [--region x,y,w,h] [--variant V]
+  recolor FILE a=b ['a<>b'] ['a>b'] [c=#rrggbb] [-o OUT] [--region x,y,w,h | --circle cx,cy,r [--dither N]]
+        [--variant V]
       a=b repaints key a's pixels as key b (optionally only inside --region); 'a<>b' swaps
       keys a and b (in the region) in one step; quote it: unquoted < and > are shell
       redirections. 'a>b' gives a's pixels a new key b, in a's color (and a's variant
@@ -489,7 +490,9 @@ EDITING (writes .px; -o defaults to editing the input in place)
       call keeps (pixels outside --region or the selection draw with it, it is imported, or
       c=g paints with it) isn't free. A key moved twice is E_BAD_ARG. Color changes (V's:
       --variant V) set the palette, moving no pixels: c=#hex, c=d and 'b>t' t=#hex share a
-      call.
+      call. --circle cx,cy,r (repeatable: their union) repaints inside circles instead, the
+      centre anywhere, off the frame too (a lamp beside a crate), and --dither N thins the
+      last N px inside each edge as mask's does: a lit zone, 'w=W d=D' --circle -10,-8,20.
   paste SRC[+h|+v|+hv] --into DST[:frame] --at x,y [--region x,y,w,h] [--under] [--rekey [KEYS]]
         [--variant-map NAME=V1,V2] [--align shift|pivot|bottom|bbox] [-o OUT]
       Copy SRC's frame (or --region of it) onto DST at x,y; '.' never overwrites. +h / +v
@@ -6864,13 +6867,7 @@ def cmd_mask(a):
         if s[0] == "rect":
             _, x0, y0, w, h = s
             return x0 <= x < x0 + w and y0 <= y < y0 + h
-        _, cx, cy, r = s
-        d = math.hypot(x - cx, y - cy)
-        if d > r:
-            return False
-        if not a.dither or d <= r - a.dither:
-            return True
-        return (r - d) / a.dither > (BAYER4[y % 4][x % 4] + 0.5) / 16  # ordered-dither falloff
+        return in_circle(s[1:], a.dither, x, y)
 
     erased = 0
     if png:
@@ -6903,6 +6900,34 @@ def cmd_mask(a):
     print(f"erased {erased} px;", write_doc(doc, out))
 
 
+def in_circle(circle, dither, x, y):
+    """Is pixel x,y inside circle (cx, cy, r): within r of cx,cy, and with dither N, in the last N px inside the edge
+    only where a 4x4 ordered (Bayer) pattern says, thinning toward the edge (mask --keep-circle, recolor --circle)."""
+    cx, cy, r = circle
+    d = math.hypot(x - cx, y - cy)
+    if d > r:
+        return False
+    if not dither or d <= r - dither:
+        return True
+    return (r - d) / dither > (BAYER4[y % 4][x % 4] + 0.5) / 16  # ordered-dither falloff
+
+
+def parse_circles(vals, flag):
+    """recolor --circle values, 'cx,cy,r' each (negative and fractional allowed; r not negative)."""
+    out = []
+    for v in vals or []:
+        try:
+            nums = tuple(float(n) for n in v.split(","))
+        except ValueError:
+            nums = ()
+        if len(nums) != 3:
+            fail("E_BAD_ARG", f"{flag} wants cx,cy,r, got {v!r}")
+        if nums[2] < 0:
+            fail("E_BAD_ARG", f"{flag} {v!r}: r can't be negative")
+        out.append(nums)
+    return out
+
+
 def erase_recolor(a, pal):
     """recolor's call as typed (a.argv, else its parsed args), each 'k>.' of a palette key as 'k=.' and any other
     'x>.' left out: the command that erases what 'k>.' meant to, quoted to paste."""
@@ -6925,7 +6950,12 @@ def cmd_recolor(a):
     call, so they can't feed each other, and a key 'a>b' frees ('b>c' in the same call) can be a new key's name: 'a>b'
     'b>a' swaps two keys' names, pixels and colors staying as they look. Color changes (c=#hex) set the palette and
     are independent of moves."""
-    doc, frames, out = edit_target(a.file, a.o, coords=a.region and "--region")
+    if a.circle and a.region:
+        fail("E_BAD_ARG", "recolor: --region or --circle, not both; run it once for each shape")
+    if a.dither is not None and (a.dither < 1 or not a.circle):
+        fail("E_BAD_ARG", "recolor: --dither N wants N >= 1 and --circle (a band N px wide inside each circle's edge)")
+    circles = parse_circles(a.circle, "--circle")
+    doc, frames, out = edit_target(a.file, a.o, coords=(a.region and "--region") or (circles and "--circle"))
     pal = doc.resolved()
     if a.variant:
         doc.resolved(a.variant)  # an unknown variant is E_SELECT, with its guess
@@ -6970,9 +7000,10 @@ def cmd_recolor(a):
                          f"#rrggbb' (its base color), then this recolor" if a.variant else f"{v}'"))
             fail("E_SELECT", f"recolor: key {k!r} not in palette")
         if color:
-            if a.region:
-                fail("E_BAD_ARG", "--region only applies to key=key repaints; a color change affects every pixel "
-                     "of that key. Add a new key (palette --add) and repaint the region to it instead.")
+            if a.region or circles:
+                shape = "region" if a.region else "circle"
+                fail("E_BAD_ARG", f"--{shape} only applies to key=key repaints; a color change affects every pixel "
+                     f"of that key. Add a new key (palette --add) and repaint the {shape} to it instead.")
             if v != "transparent" and not COLOR_RE.match(v):
                 fail("E_BAD_COLOR", f"{v!r} isn't #rrggbb or #rrggbbaa")
             if ("#", k) in said:
@@ -6996,11 +7027,14 @@ def cmd_recolor(a):
     rects = {id(f): parse_rect(a.region, f.size) for f in frames}
     chosen = {id(f) for f in frames}
 
-    def outside(f, x, y):
-        if id(f) not in chosen:
-            return True
+    def inside(f, x, y):
+        if circles:
+            return any(in_circle(c, a.dither, x, y) for c in circles)
         x0, y0, w, h = rects[id(f)]
-        return not (x0 <= x < x0 + w and y0 <= y < y0 + h)
+        return x0 <= x < x0 + w and y0 <= y < y0 + h
+
+    def outside(f, x, y):
+        return id(f) not in chosen or not inside(f, x, y)
     left = {k for k in renames if k in painted or any(
         c == k and outside(f, x, y) for f in doc.frames for y, row in enumerate(f.grid) for x, c in enumerate(row))}
     freed = {k for k in renames if k in doc.palette and k not in left}  # its lines become the new key's
@@ -7035,8 +7069,7 @@ def cmd_recolor(a):
         fail("E_BAD_ARG", f"recolor: {m!r} needs a new key, and {v!r} is already one ({fmt_color(pal[v])}): " + new
              + (f", or free {v!r} in the same call: '{v}>{free[0]}' {m!r}" if free and v in doc.palette else ""))
     for f in frames:
-        x0, y0, w, h = rects[id(f)]
-        f.grid = ["".join(moves.get(c, c) if x0 <= x < x0 + w and y0 <= y < y0 + h else c
+        f.grid = ["".join(moves.get(c, c) if inside(f, x, y) else c
                           for x, c in enumerate(row)) for y, row in enumerate(f.grid)]
     rename_keys(doc, renames, left)
     for k, c in later.items():
@@ -15411,6 +15444,10 @@ def parser(describe=True):
     g.add_argument("--drop-keys", help="erase every pixel whose key is one of these")
     p = sub.add_parser("recolor"); p.add_argument("file"); p.add_argument("maps", nargs="+"); p.add_argument("-o")
     p.add_argument("--region")
+    p.add_argument("--circle", action="append", metavar="CX,CY,R", help="repaint only inside this circle (repeatable: "
+                   "their union); the centre may lie outside the frame")
+    p.add_argument("--dither", type=int, metavar="N", help="with --circle: thin the repaint over the last N px inside "
+                   "each circle's edge, in mask's ordered dither")
     p.add_argument("--variant", metavar="V", help="c=#hex sets c's color in variant V (it must exist), not the base, and "
                    "'b>t' t=#hex gives the new key t a V color of its own; key moves repaint pixels, the same in "
                    "every variant")
