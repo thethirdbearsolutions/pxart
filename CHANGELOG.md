@@ -14,6 +14,12 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ## 2026-12-26
 
+### Added
+
+- **`bench/author/` gives one drawing brief to fresh model sessions with pxart, with plain Python, and with plain
+  Python plus a list of common faults, then judges the sprites blind and counts the faults they left.** Its first pilot
+  (18 sprites) found no quality difference that 3 runs per arm can tell from noise (PX-2).
+
 ### Fixed
 
 - **`js/px.ts` now gives a fully transparent color with its own red, green and blue (`#ff000000`), as pxart

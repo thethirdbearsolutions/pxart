@@ -1,0 +1,79 @@
+{
+  "pxart_review_pack": 1,
+  "dir": "(the reviewers' pack)",
+  "copies": 2,
+  "items": {
+    "226252f76fa2": {
+      "source": "renders/lamp/pxart/f6f5e1afbe.png",
+      "copy": 2
+    },
+    "2d023b667fc0": {
+      "source": "renders/lamp/pxart/f6f5e1afbe.png",
+      "copy": 1
+    },
+    "3028d35453ee": {
+      "source": "renders/lamp/python/aaadfccdb0.png",
+      "copy": 2
+    },
+    "33d5ee4e3a45": {
+      "source": "renders/lamp/instructed/056f08141d.png",
+      "copy": 2
+    },
+    "5b974df17ab5": {
+      "source": "renders/lamp/python/e9c0f8ffb3.png",
+      "copy": 1
+    },
+    "60d137ea5633": {
+      "source": "renders/lamp/instructed/5307005624.png",
+      "copy": 1
+    },
+    "702e858519ab": {
+      "source": "renders/lamp/python/e99aef3d3e.png",
+      "copy": 2
+    },
+    "76f562a0d58a": {
+      "source": "renders/lamp/pxart/c4548b9ada.png",
+      "copy": 2
+    },
+    "9c3b7b516fb2": {
+      "source": "renders/lamp/instructed/447277840f.png",
+      "copy": 1
+    },
+    "a0d512e6303a": {
+      "source": "renders/lamp/python/e99aef3d3e.png",
+      "copy": 1
+    },
+    "af98300b8f6c": {
+      "source": "renders/lamp/pxart/1779040047.png",
+      "copy": 1
+    },
+    "b5496c54ccad": {
+      "source": "renders/lamp/python/e9c0f8ffb3.png",
+      "copy": 2
+    },
+    "b6574149a33a": {
+      "source": "renders/lamp/python/aaadfccdb0.png",
+      "copy": 1
+    },
+    "bd7ed039e422": {
+      "source": "renders/lamp/pxart/c4548b9ada.png",
+      "copy": 1
+    },
+    "be404dd97d10": {
+      "source": "renders/lamp/instructed/5307005624.png",
+      "copy": 2
+    },
+    "d7edccbf79f4": {
+      "source": "renders/lamp/instructed/056f08141d.png",
+      "copy": 1
+    },
+    "e3d8aaeb52ff": {
+      "source": "renders/lamp/pxart/1779040047.png",
+      "copy": 2
+    },
+    "f6859ff1c475": {
+      "source": "renders/lamp/instructed/447277840f.png",
+      "copy": 2
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "pxart_review_pack": 1,
+  "dir": "(the reviewers' pack)",
+  "copies": 2,
+  "items": {
+    "1f46b0d1f744": {
+      "source": "renders/walk/python/2baad412ee.png",
+      "copy": 2
+    },
+    "2d2c3e5cde56": {
+      "source": "renders/walk/python/2baad412ee.png",
+      "copy": 1
+    },
+    "3604dc1c4d20": {
+      "source": "renders/walk/pxart/b2c23edb12.png",
+      "copy": 2
+    },
+    "46928a998ef9": {
+      "source": "renders/walk/instructed/9e87b2e994.png",
+      "copy": 1
+    },
+    "55e07b64f1a7": {
+      "source": "renders/walk/pxart/00056dc347.png",
+      "copy": 2
+    },
+    "63a094bcdcc3": {
+      "source": "renders/walk/pxart/00056dc347.png",
+      "copy": 1
+    },
+    "7012b89eb49b": {
+      "source": "renders/walk/instructed/f2a7d64e19.png",
+      "copy": 1
+    },
+    "74d0d6c8f5d9": {
+      "source": "renders/walk/instructed/3ec2cbb89c.png",
+      "copy": 2
+    },
+    "8b3bf3296427": {
+      "source": "renders/walk/python/7ce3ee6f80.png",
+      "copy": 1
+    },
+    "8c4791d02b67": {
+      "source": "renders/walk/pxart/b2c23edb12.png",
+      "copy": 1
+    },
+    "bf5f354c804b": {
+      "source": "renders/walk/python/cbec8cc353.png",
+      "copy": 2
+    },
+    "d60f765689d5": {
+      "source": "renders/walk/python/7ce3ee6f80.png",
+      "copy": 2
+    },
+    "d79561525021": {
+      "source": "renders/walk/python/cbec8cc353.png",
+      "copy": 1
+    },
+    "db1f4c750db9": {
+      "source": "renders/walk/instructed/9e87b2e994.png",
+      "copy": 2
+    },
+    "e26cc6d5adbe": {
+      "source": "renders/walk/instructed/f2a7d64e19.png",
+      "copy": 2
+    },
+    "e5db5353dd65": {
+      "source": "renders/walk/pxart/2af046fd4b.png",
+      "copy": 2
+    },
+    "e706bc7662a4": {
+      "source": "renders/walk/instructed/3ec2cbb89c.png",
+      "copy": 1
+    },
+    "ec963cf45334": {
+      "source": "renders/walk/pxart/2af046fd4b.png",
+      "copy": 1
+    }
+  }
+}
