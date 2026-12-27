@@ -286,7 +286,8 @@ CHECKING
       17 key(s), variants night'. P is a .px, .gpl, .hex, or text of #rrggbb. --strict also
       fails an empty file, unknown @sections, @anim/@still lines with no frames, and E_SAME_FRAMES: neighbour
       frames of an animation that draw alike in every variant, the loop's wrap too (a
-      hold is one frame with a longer ms=). Else each is a note.
+      hold is one frame with a longer ms=). Else each is a note. A file --strict fails so gets
+      FAIL, never ok, on its own line too.
       Exit 1 on any failure. --exclude GLOB leaves files out, as for sheet.
       A .map (scene --map) is checked too: every row char has a legend line and every legend
       entry loads as one frame; .world, .tmj: help worlds.
@@ -5317,7 +5318,7 @@ def cmd_check(a):
                 for i in e.issues:
                     print(f"     {i}")
                 continue
-            notes, slot_off, bad_base = [], "", None
+            notes, slot_off, bad_base, promoted = [], "", None, False  # promoted: --strict failed a note above
             if its and its[0].doc:
                 doc = its[0].doc
                 over = [k for k in doc.palette if k in doc.shared and not same_key(doc.palette[k], doc.shared[k])]
@@ -5404,7 +5405,7 @@ def cmd_check(a):
                 for text, n in orphans(doc):
                     msg = f"{text!r} names a group with no frames; remove the line or add frames to it"
                     if a.strict:
-                        failed = True
+                        failed = promoted = True
                         print(f"FAIL {path}:{n}: E_SELECT: {msg}")
                     else:
                         notes.append(f"line {n}: {msg} (check --strict fails on it)")
@@ -5414,7 +5415,7 @@ def cmd_check(a):
                         continue
                     msg = said_repeat(doc, path, g, run, wrap)
                     if a.strict:
-                        failed = True
+                        failed = promoted = True
                         print(f"FAIL {path}:{run[1].line}: E_SAME_FRAMES: {msg}")
                     else:
                         notes.append(f"{msg} (check --strict fails on it)")
@@ -5461,6 +5462,14 @@ def cmd_check(a):
                     for bad, l in lines:
                         if bad:
                             print(f"     {l}")
+            elif promoted:  # --strict failed a note above: the file's line is FAIL, with the same summary as ok's
+                cs = f"{min(ncs)}c" if min(ncs) == max(ncs) else f"{min(ncs)}-{max(ncs)}c"
+                said = (f"{nbad} of {len(its)} frames fail" if nbad else
+                        f"{len(its)} frame{'s' * (len(its) != 1)}, {listed(dict.fromkeys(sizes), 4)}, {cs}")
+                print(f"FAIL {path}: {said}; {'also ' * bool(nbad)}failed by --strict above")
+                for bad, l in lines:  # with -v every frame, those with no fault of their own unmarked; else the bad
+                    if bad or a.verbose:
+                        print(f"     {l if bad else l[5:]}")
             elif a.verbose or len(its) == 1:  # a frame per line (one frame: the file's line is the frame's)
                 print("\n".join(l for _, l in lines))
             else:  # a line for the file, then the frames that fail
