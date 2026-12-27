@@ -286,7 +286,7 @@ CHECKING
       17 key(s), variants night'. P is a .px, .gpl, .hex, or text of #rrggbb. --strict also
       fails an empty file, unknown @sections, @anim/@still lines with no frames, and E_SAME_FRAMES: neighbour
       frames of an animation that draw alike in every variant, the loop's wrap too (a
-      hold is one frame with a longer ms=); its file's line then reads FAIL. Else each is a note.
+      hold is one frame with a longer ms=); a file failed so reads FAIL. Else each is a note.
       Exit 1 on any failure. --exclude GLOB leaves files out, as for sheet.
       A .map (scene --map) is checked too: every row char has a legend line and every legend
       entry loads as one frame; .world, .tmj: help worlds.
@@ -5289,9 +5289,18 @@ def cmd_check(a):
                         failed = True  # a failure, not a warning: the summary's warnings count note lines
                         continue
                     bad_base = base_variant_said(pdoc, path)
+                    lost = [f"line {n}: {text!r} names a group with no frames; remove the line or add frames to it"
+                            for text, n in orphans(pdoc)]  # as for a file with frames, below
+                    if a.strict:
+                        for text, n in orphans(pdoc):
+                            print(f"FAIL {path}:{n}: E_SELECT: {text!r} names a group with no frames; remove the "
+                                  "line or add frames to it")
                     if bad_base:  # one FAIL line, not an 'ok' line listing base as a variant above it
                         failed = True
                         print(f"FAIL {bad_base}")
+                    elif lost and a.strict:  # --strict failed it above: no 'ok' line for it
+                        failed = True
+                        print(f"FAIL {path}: palette file, {len(pdoc.palette)} key(s); failed by --strict above")
                     else:
                         print(f"ok   {path}: palette file, {len(pdoc.palette)} key(s)"
                               + (f", variants {', '.join(pdoc.variants)}" if pdoc.variants else ""))
@@ -5301,6 +5310,9 @@ def cmd_check(a):
                         tally["warnings"] += 1
                     for name, ks in half_variants(pdoc):
                         print(f"     {path}: {said_half(pdoc, name, ks)}")
+                        tally["warnings"] += 1
+                    for note in lost if not a.strict else []:
+                        print(f"     {path}: {note} (check --strict fails on it)")
                         tally["warnings"] += 1
                 except PxError as e:
                     failed = True
@@ -5427,6 +5439,9 @@ def cmd_check(a):
                     notes.append("unused keys " + "".join(unused) + f" (no frame draws with {them}: 'pxart palette "
                                  f"{path} --remove {','.join(unused)}' drops {them}; compose and crop give a new OUT "
                                  "their sources' whole palettes unless --used-keys-only)")
+            if slot_off:  # a slot's alternatives are colors the file can draw in too: before the file's line, so no 'ok'
+                failed = True  # follows a failure
+                print(f"FAIL {path}: slot alternatives off-palette: {slot_off}")
             lines, sizes, ncs, nbad, soft = [], [], [], 0, []
             for it in its:
                 probs = []
@@ -5460,11 +5475,12 @@ def cmd_check(a):
                     for bad, l in lines:
                         if bad:
                             print(f"     {l}")
-            elif promoted:  # --strict failed a note above: the file's line is FAIL, with the same summary as ok's
+            elif promoted or slot_off:  # failed above (--strict, or a slot): the file's line is FAIL, as ok's summary
                 cs = f"{min(ncs)}c" if min(ncs) == max(ncs) else f"{min(ncs)}-{max(ncs)}c"
                 said = (f"{nbad} of {len(its)} frames fail" if nbad else
                         f"{len(its)} frame{'s' * (len(its) != 1)}, {listed(dict.fromkeys(sizes), 4)}, {cs}")
-                print(f"FAIL {path}: {said}; {'also ' * bool(nbad)}failed by --strict above")
+                why = "by --strict above" if not slot_off else "by its slots above" if not promoted else "above"
+                print(f"FAIL {path}: {said}; {'also ' * bool(nbad)}failed {why}")
                 for bad, l in lines:  # with -v every frame, those with no fault of their own unmarked; else the bad
                     if bad or a.verbose:
                         print(f"     {l if bad else l[5:]}")
@@ -5480,9 +5496,6 @@ def cmd_check(a):
             gaps = outline_gaps_said(its, path, keys, None if a.verbose else 8, outlined, a.min_alpha) if keys else []
             gaps += headroom_said(its, path, a.headroom) if a.headroom else []
             pxed |= any(it.frame is not None for it in its)
-            if slot_off:  # a slot's alternatives are colors the file can draw in too
-                failed = True
-                print(f"FAIL {path}: slot alternatives off-palette: {slot_off}")
             if soft:  # a .px's import damage is fixed in place (a glow or a shadow meant so is left alone)
                 notes.append(said_soft(soft, len(its)) + ("; if they're soft edges from an import, " + shlex.join(
                     ["pxart", "palette", harden_target(soft, path), "--harden"]) + " makes them opaque, or clear if "

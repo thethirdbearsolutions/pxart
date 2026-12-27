@@ -291,7 +291,8 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   (`idle/1 and idle/2 are identical`, the wrap from last to first too when it loops: a
   repeated frame; a hold is one frame with a longer `ms=`, and the note gives the commands,
   or `--still` for a group that is icons), the last two of which `--strict` fails
-  (`E_SAME_FRAMES`), and a file it fails that way gets `FAIL`, not `ok`, on its own line too; `--outline K` (or `--outline kL` for several keys) notes each frame's
+  (`E_SAME_FRAMES`); a file `--strict` fails for any of these reads `FAIL`, not `ok`, on its own
+  line too; `--outline K` (or `--outline kL` for several keys) notes each frame's
   outline gaps, the shape's edge pixels not drawn in K, with their coordinates
   (`hero.px:idle/0: outline 'k' has 3 gaps at (4,2) (11,7) (11,8)`), and agrees with what
   `outline --key K` draws (with `--min-alpha` as you gave it), so a frame it just outlined passes, and says when K

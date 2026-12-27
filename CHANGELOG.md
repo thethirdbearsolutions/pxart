@@ -16,9 +16,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`check --strict` no longer prints `ok` for a file it has just failed,** such as a walk with two identical
-  frames in a row. The file's own line now reads `FAIL`, with the same frame count, size and colours `ok` would show
-  (PX-91).
+- **`check` no longer prints `ok` for a file it has just failed,** such as a walk with two identical frames under
+  `--strict`, or a slot colour missing from `--palette`. The file's own line reads `FAIL`, with its frame count, size
+  and colours. An empty file `--strict` fails no longer also counts as a warning (PX-91).
 
 ## 2026-12-26
 

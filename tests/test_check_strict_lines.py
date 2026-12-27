@@ -110,3 +110,26 @@ def test_an_empty_file_strict_fails_counts_no_warning(files, capsys):
     assert code == 1
     assert verdicts(out, "empty.px") == ["FAIL"]
     assert out.splitlines()[-1] == "2 files, 4 frames, 0 warnings, 1 failed"
+
+
+def test_a_slot_off_palette_fails_before_the_files_line(files, capsys):
+    # the review's case: the slot's FAIL came after an 'ok' line for the same file
+    (files / "slot.px").write_text("pxart 1\nk #000000 | #ff0000\n@frame a\nk\n@frame b\nk\n")
+    (files / "pal.hex").write_text("#000000\n")
+    for extra in ([], ["--strict"], ["-v"]):
+        code, out = check(capsys, *extra, "--palette", "pal.hex", "slot.px")
+        assert code == 1
+        assert verdicts(out, "slot.px") == ["FAIL", "FAIL"] and not any(l.startswith("ok") for l in out.splitlines())
+        assert "FAIL slot.px: 2 frames, 1x1, 1c; failed by its slots above" in out
+
+
+def test_an_orphan_line_in_a_palette_file(files, capsys):
+    (files / "pal.px").write_text("pxart 1\nk #000000\n@anim gone ms=5\n")
+    code, out = check(capsys, "pal.px")
+    assert code == 0 and "line 3: '@anim gone' names a group with no frames" in out
+    assert "check --strict fails on it" in out
+    code, out = check(capsys, "--strict", "pal.px")
+    assert code == 1 and verdicts(out, "pal.px") == ["FAIL", "FAIL"]
+    assert out.splitlines() == [
+        "FAIL pal.px:3: E_SELECT: '@anim gone' names a group with no frames; remove the line or add frames to it",
+        "FAIL pal.px: palette file, 1 key(s); failed by --strict above"]
