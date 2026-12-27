@@ -23925,8 +23925,9 @@ def test_help_all_does_not_grow(capsys):
     # 78272 with compose's note that check's unused keys skip a @ramp's (PX-84), in a line.
     # 78324 with compose's rule that an existing OUT gains its layers' ramps (PX-85), in a clause.
     # 78649 with recolor --circle and --dither (PX-51), a dithered lit zone in one call, in four lines.
+    # 78675 with check --strict's failed file reading FAIL on its own line, not ok (PX-91), in a clause.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78649
+    assert len(capsys.readouterr().out.encode()) <= 78675
 
 
 def test_help_says_each_shared_rule_once():

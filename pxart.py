@@ -286,8 +286,7 @@ CHECKING
       17 key(s), variants night'. P is a .px, .gpl, .hex, or text of #rrggbb. --strict also
       fails an empty file, unknown @sections, @anim/@still lines with no frames, and E_SAME_FRAMES: neighbour
       frames of an animation that draw alike in every variant, the loop's wrap too (a
-      hold is one frame with a longer ms=). Else each is a note. A file --strict fails so gets
-      FAIL, never ok, on its own line too.
+      hold is one frame with a longer ms=); its file's line then reads FAIL. Else each is a note.
       Exit 1 on any failure. --exclude GLOB leaves files out, as for sheet.
       A .map (scene --map) is checked too: every row char has a legend line and every legend
       entry loads as one frame; .world, .tmj: help worlds.
