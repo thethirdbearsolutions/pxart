@@ -66,8 +66,36 @@ def test_a_typo_for_palette_leads_the_errors_it_causes(tmp_path, capsys):
     lines = out.splitlines()
     assert lines[0] == f"FAIL {p}: 2 error(s)"
     assert lines[1] == (f"     {p}: line 2: unknown section @pallete (did you mean @palette? as written, it does "
-                        "nothing): pxart keeps it and the lines under it as is, unread (check --strict fails on it)")
+                        "nothing, which may be the cause)")
     assert "E_UNKNOWN_KEY" in lines[2]
     code, out = check(capsys, "--strict", p)
     assert code == 1 and "E_UNKNOWN_SECTION: unknown section @pallete (did you mean @palette?)" in out
     assert "as written" not in out  # under --strict the error itself says it
+
+
+def test_did_you_mean_goes_by_name_and_names_up_to_two(tmp_path, capsys):
+    # the review's cases: the shared @ made @flicker "near" @kern; a font section isn't offered for a far name
+    for word, said in [("@flicker", "(pxart reads @frame"), ("@fram", "(did you mean @frame or @ramp?"),
+                       ("@Anim", "(did you mean @anim?"), ("@frames", "(did you mean @frame?"),
+                       ("@ramps", "(did you mean @ramp?")]:
+        p = tmp_path / "s.px"
+        p.write_text(f"pxart 1\nk #000000\n{word} x\n@frame a\nk\n")
+        _, out = check(capsys, p)
+        assert f"unknown section {word} {said}" in out, (word, out)
+
+
+def test_a_failed_file_blames_only_a_near_miss(tmp_path, capsys):
+    p = tmp_path / "hz.px"
+    p.write_text("pxart 1\nk #000000\n@hitbox 0 0 1 1\n@frame a\nk\nz\n")
+    code, out = check(capsys, p)
+    assert code == 1 and "hitbox" not in out  # a game's own section isn't why z is unknown
+    p.write_text("pxart 1\nk #000000\n@hitbox 0 0 1 1\n@\n@frame a\nk\n")
+    _, out = check(capsys, p)
+    assert "unknown section @ " not in out and "line 3: unknown section @hitbox" in out  # a bare @ isn't a section
+
+
+def test_notes_follow_line_order(tmp_path, capsys):
+    p = tmp_path / "o.px"
+    p.write_text("pxart 1\nk #000000\n@anmi x\n@frame a\nk\n@anim gone ms=5\n")
+    _, out = check(capsys, p)
+    assert out.index("line 3: unknown section") < out.index("line 6: '@anim gone'")

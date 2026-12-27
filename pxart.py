@@ -2031,8 +2031,9 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                 state = "header" if not doc.frames else state
             else:
                 if strict and word not in FONT_SECTIONS:
-                    near = difflib.get_close_matches(word, SECTIONS + FONT_SECTIONS, n=1, cutoff=0.6)
-                    err("E_UNKNOWN_SECTION", f"unknown section {word}" + (f" (did you mean {near[0]}?)" if near else ""), n)
+                    near = near_sections(word)
+                    err("E_UNKNOWN_SECTION", f"unknown section {word}"
+                        + (f" (did you mean {' or '.join(near)}?)" if near else ""), n)
                 keep(("ext", len(doc.extensions)))
                 doc.extensions.append(s)
                 state = "ext"
@@ -5420,6 +5421,7 @@ def cmd_check(a):
                     notes.append(said_half(doc, name, ks))
                 for name, ks in partly_lit(doc):
                     notes.append(said_partly(doc, name, ks))
+                notes += unknown_sections(doc)  # --strict failed at parse already; before orphans, as lines go
                 for text, n in orphans(doc):
                     msg = f"{text!r} names a group with no frames; remove the line or add frames to it"
                     if a.strict:
@@ -5427,7 +5429,6 @@ def cmd_check(a):
                         print(f"FAIL {path}:{n}: E_SELECT: {msg}")
                     else:
                         notes.append(f"line {n}: {msg} (check --strict fails on it)")
-                notes += unknown_sections(doc)  # --strict failed at parse already
                 picked = {id(it.frame) for it in its if it.frame}
                 for g, run, wrap in repeated_frames(doc):
                     if sum(id(f) in picked for f in run) < 2:  # FILE:walk/2 alone says nothing of walk/0 and walk/1
@@ -6586,12 +6587,28 @@ def unknown_sections(doc):
     'line 3: unknown section @anmi (did you mean @anim?): pxart keeps it and the lines under it as is, unread'. A
     typo'd @variant or @anim does nothing otherwise. FONT_SECTIONS are known (export --font reads them)."""
     return [said_section(text.split()[0], doc.at.get(("ext", i))) for i, text in enumerate(doc.extensions)
-            if text.startswith("@") and text.split()[0] not in FONT_SECTIONS]
+            if is_section_word(text.split()[0] if text.strip() else "")]
 
 
-def said_section(word, n):
-    near = difflib.get_close_matches(word, SECTIONS + FONT_SECTIONS, n=1, cutoff=0.6)
-    return (f"line {n}: unknown section {word}" + (f" (did you mean {near[0]}? as written, it does nothing)" if near
+def is_section_word(word):
+    """An unknown @section's first word: @ and a name (a bare @ isn't one), not one pxart or export --font reads."""
+    return bool(re.fullmatch(r"@\w+", word)) and word not in SECTIONS + FONT_SECTIONS
+
+
+def near_sections(word):
+    """The known sections `word` may be a typo for, nearest first, at most two: by name, case aside (the shared @
+    doesn't count, so @flicker is near nothing)."""
+    names = {w[1:]: w for w in SECTIONS + FONT_SECTIONS}
+    return [names[m] for m in difflib.get_close_matches(word[1:].lower(), names, n=2, cutoff=0.7)]
+
+
+def said_section(word, n, failed=False):
+    """check's note on an unknown section; `failed`: on a file that failed to parse, where it may be the cause."""
+    near = near_sections(word)
+    guess = f"did you mean {' or '.join(near)}?"
+    if failed:
+        return f"line {n}: unknown section {word} ({guess} as written, it does nothing, which may be the cause)"
+    return (f"line {n}: unknown section {word}" + (f" ({guess} as written, it does nothing)" if near
             else f" (pxart reads {' '.join(SECTIONS)})") + ": pxart keeps it and the lines under it as is, unread "
             "(check --strict fails on it)")
 
@@ -6603,8 +6620,8 @@ def sections_in_text(path):
         lines = pathlib.Path(path).read_text().splitlines()
     except (OSError, UnicodeDecodeError):
         return []
-    return [said_section(w, n) for n, line in enumerate(lines, 1) if line.startswith("@")
-            and (w := line.split()[0]) not in SECTIONS + FONT_SECTIONS and re.fullmatch(r"@\w+", w)]
+    return [said_section(w, n, failed=True) for n, line in enumerate(lines, 1) if line.startswith("@")
+            and is_section_word(w := line.split()[0]) and near_sections(w)]  # a near miss only: not a game's own
 
 
 def frames_edit(a, doc, sel, picked):
