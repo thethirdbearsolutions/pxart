@@ -2031,7 +2031,9 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                 state = "header" if not doc.frames else state
             else:
                 if strict and word not in FONT_SECTIONS:
-                    err("E_UNKNOWN_SECTION", f"unknown section {word}", n)
+                    near = near_sections(word)
+                    err("E_UNKNOWN_SECTION", f"unknown section {word}"
+                        + (f" (did you mean {' or '.join(near)}?)" if near else ""), n)
                 keep(("ext", len(doc.extensions)))
                 doc.extensions.append(s)
                 state = "ext"
@@ -5311,12 +5313,17 @@ def cmd_check(a):
                     for name, ks in half_variants(pdoc):
                         print(f"     {path}: {said_half(pdoc, name, ks)}")
                         tally["warnings"] += 1
+                    for note in unknown_sections(pdoc):  # --strict failed at parse already
+                        print(f"     {path}: {note}")
+                        tally["warnings"] += 1
                     for note in lost if not a.strict else []:
                         print(f"     {path}: {note} (check --strict fails on it)")
                         tally["warnings"] += 1
                 except PxError as e:
                     failed = True
                     print(f"FAIL {path}: {len(e.issues)} error(s)")
+                    for note in [] if a.strict else sections_in_text(path):  # the likely cause, first
+                        print(f"     {path}: {note}")
                     for i in e.issues:
                         print(f"     {i}")
                 continue
@@ -5325,6 +5332,8 @@ def cmd_check(a):
             except PxError as e:
                 failed = True
                 print(f"FAIL {path}: {len(e.issues)} error(s)")
+                for note in [] if a.strict else sections_in_text(path):  # the likely cause, first
+                    print(f"     {path}: {note}")
                 for i in e.issues:
                     print(f"     {i}")
                 continue
@@ -5412,6 +5421,7 @@ def cmd_check(a):
                     notes.append(said_half(doc, name, ks))
                 for name, ks in partly_lit(doc):
                     notes.append(said_partly(doc, name, ks))
+                notes += unknown_sections(doc)  # --strict failed at parse already; before orphans, as lines go
                 for text, n in orphans(doc):
                     msg = f"{text!r} names a group with no frames; remove the line or add frames to it"
                     if a.strict:
@@ -6567,6 +6577,51 @@ def orphans(doc):
     have = set(doc.groups())
     return [(f"@anim {g}", doc.at.get(("anim", g))) for g in doc.anims if g not in have] + \
         [(f"@still {g}", doc.at.get(("still", g))) for g in doc.stills if g != "*" and g not in have]
+
+
+SECTIONS = ("@frame", "@palette", "@ramp", "@variant", "@anim", "@still")  # what parse reads; FONT_SECTIONS: export --font
+
+
+def unknown_sections(doc):
+    """check's notes on @sections pxart doesn't read, kept as is with the lines under them up to the next @ line:
+    'line 3: unknown section @anmi (did you mean @anim?): pxart keeps it and the lines under it as is, unread'. A
+    typo'd @variant or @anim does nothing otherwise. FONT_SECTIONS are known (export --font reads them)."""
+    return [said_section(text.split()[0], doc.at.get(("ext", i))) for i, text in enumerate(doc.extensions)
+            if is_section_word(text.split()[0] if text.strip() else "")]
+
+
+def is_section_word(word):
+    """An unknown @section's first word: @ and a name (a bare @ isn't one), not one pxart or export --font reads."""
+    return bool(re.fullmatch(r"@\w+", word)) and word not in SECTIONS + FONT_SECTIONS
+
+
+def near_sections(word):
+    """The known sections `word` may be a typo for, nearest first, at most two: by name, case aside (the shared @
+    doesn't count, so @flicker is near nothing)."""
+    names = {w[1:]: w for w in SECTIONS + FONT_SECTIONS}
+    return [names[m] for m in difflib.get_close_matches(word[1:].lower(), names, n=2, cutoff=0.7)]
+
+
+def said_section(word, n, failed=False):
+    """check's note on an unknown section; `failed`: on a file that failed to parse, where it may be the cause."""
+    near = near_sections(word)
+    guess = f"did you mean {' or '.join(near)}?"
+    if failed:
+        return f"line {n}: unknown section {word} ({guess} as written, it does nothing, which may be the cause)"
+    return (f"line {n}: unknown section {word}" + (f" ({guess} as written, it does nothing)" if near
+            else f" (pxart reads {' '.join(SECTIONS)})") + ": pxart keeps it and the lines under it as is, unread "
+            "(check --strict fails on it)")
+
+
+def sections_in_text(path):
+    """said_section for each unknown @section line of a file that didn't parse, from its text: a typo'd @palette leaves
+    every row's keys unknown, and its own line is the cause."""
+    try:
+        lines = pathlib.Path(path).read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    return [said_section(w, n, failed=True) for n, line in enumerate(lines, 1) if line.startswith("@")
+            and is_section_word(w := line.split()[0]) and near_sections(w)]  # a near miss only: not a game's own
 
 
 def frames_edit(a, doc, sel, picked):

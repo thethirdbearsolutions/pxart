@@ -16,9 +16,13 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`check` no longer prints `ok` on the line for a file it has just failed.** It happened with `--strict` (say, an
-  animation with two identical frames in a row) and with `--palette` lacking an alternative colour listed after `|`
-  on a palette line. The line now reads `FAIL`, still giving frame count, size and colours (PX-91).
+- **`check` now warns about a misspelt section name, such as `@anmi` for `@anim` or `@varient` for `@variant`,** at
+  its line, suggesting the right name. Before, pxart silently skipped the section and the lines under it, losing an
+  animation's timing or a night palette. It's a warning, so `check` still passes; `--strict` fails it (PX-95).
+
+- **`check` no longer prints `ok` on the line for a file it has failed** (the exit code was already 1). It happened
+  with `--strict`, say on an animation with two identical frames in a row, and with `--palette P` when a colour
+  offered after `|` on a palette line isn't in P. The line now reads `FAIL` (PX-91).
 
 - **The repo's AI drawing benchmark (`bench/author/`) works with the `claude -p` command its README gives.** Before,
   the AI sessions couldn't run any commands. Now they can, and each session keeps its temporary files in its own
