@@ -5287,8 +5287,7 @@ def cmd_check(a):
                     if empty and a.strict:
                         print(f"FAIL {path}: empty: nothing in it (a command whose output was redirected there and "
                               f"failed leaves one; run it again, or remove {path})")
-                        failed = True
-                        tally["warnings"] += 1
+                        failed = True  # a failure, not a warning: the summary's warnings count note lines
                         continue
                     bad_base = base_variant_said(pdoc, path)
                     if bad_base:  # one FAIL line, not an 'ok' line listing base as a variant above it

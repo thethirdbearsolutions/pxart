@@ -102,3 +102,11 @@ def test_without_strict_it_is_ok_with_a_note(files, capsys):
     assert code == 0
     assert verdicts(out, "walk_dup.px") == ["ok"] and verdicts(out, "orph.px") == ["ok"]
     assert "check --strict fails on it" in out
+
+
+def test_an_empty_file_strict_fails_counts_no_warning(files, capsys):
+    (files / "empty.px").write_text("")
+    code, out = check(capsys, "--strict", "empty.px", "clean.px")
+    assert code == 1
+    assert verdicts(out, "empty.px") == ["FAIL"]
+    assert out.splitlines()[-1] == "2 files, 4 frames, 0 warnings, 1 failed"
