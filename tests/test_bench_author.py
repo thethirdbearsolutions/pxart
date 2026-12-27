@@ -218,3 +218,86 @@ def test_px_check_off_arm_and_non_ascii_keys(tmp_path):
     import csv
     rows = {r["arm"]: r for r in csv.DictReader(open(out / "faults.csv"))}
     assert rows["pxart"]["off_arm"] == "1" and rows["python"]["off_arm"] == "1"  # pxart drew no .px; python did
+
+
+def test_each_session_gets_its_own_temp_folder(tmp_path):
+    # a stand-in runner: it notes the TMPDIR it was given, saves a preview under a common name there, then delivers
+    out = tmp_path / "run"
+    bench.main(["prepare", "--out", str(out), "--briefs", "walk", "--arms", "pxart,python", "--runs", "1",
+                "--seed", "t"])
+    runner = tmp_path / "runner.py"
+    runner.write_text(
+        "import os, pathlib, shutil, sys\n"
+        "sys.stdin.read()\n"
+        "tmp = pathlib.Path(os.environ['TMPDIR'])\n"
+        "assert os.environ['TMP'] == os.environ['TEMP'] == str(tmp) and tmp.is_dir()\n"
+        "(tmp / 'preview.png').write_text(os.getcwd())\n"
+        "pathlib.Path('tmpdir.txt').write_text(str(tmp))\n"
+        f"src = pathlib.Path({str(tmp_path / 'walk')!r})\n"
+        "if pathlib.Path('out').is_dir():\n"
+        "    for p in src.iterdir():\n"
+        "        shutil.copy(p, pathlib.Path('out') / p.name)\n"
+        "else:\n"
+        "    pathlib.Path('verdicts.json').write_text('{}')\n")
+    (tmp_path / "walk").mkdir()
+    walk_files(tmp_path / "walk", [(8, 15), (11, 12), (15, 8), (12, 11)])
+    import sys
+    cmd = f"{sys.executable} {runner}"
+    bench.main(["draw", str(out), "--runner", cmd, "--jobs", "2"])
+    seen = []
+    for sid in json.loads((out / "sessions.json").read_text()):
+        work = out / "sessions" / sid / "work"
+        tmp = pathlib.Path((work / "tmpdir.txt").read_text())
+        assert tmp == (work / "tmp").resolve()  # inside the session's own folder
+        assert (tmp / "preview.png").read_text() == str(work.resolve())  # nobody else's preview over it
+        seen.append(tmp)
+        assert "never in /tmp" in (out / "sessions" / sid / "PROMPT.md").read_text()
+    assert len(set(seen)) == 2
+    bench.main(["score", str(out)])
+    bench.main(["judge", str(out), "--runner", cmd, "--jobs", "2"])
+    reviewers = tmp_path / "run.reviewers"
+    for r in (1, 2):
+        tmp = pathlib.Path((reviewers / f"walk-{r}" / "tmpdir.txt").read_text())
+        assert tmp == (reviewers / f"walk-{r}.tmp").resolve()  # beside the reviewer's folder, not among its renders
+        assert not (reviewers / f"walk-{r}" / "tmp").exists()
+
+
+def test_drawers_run_this_checkouts_pxart(tmp_path):
+    out = tmp_path / "run"
+    bench.main(["prepare", "--out", str(out), "--briefs", "walk", "--arms", "pxart", "--runs", "1", "--seed", "t"])
+    sid = next(iter(json.loads((out / "sessions.json").read_text())))
+    assert (out / "sessions" / sid / "work" / "tmp").is_dir()  # the prompt's tmp/, before any runner
+    runner = tmp_path / "runner.py"
+    runner.write_text("import shutil, subprocess, sys, pathlib\nsys.stdin.read()\n"
+                      "pathlib.Path('which.txt').write_text(shutil.which('pxart'))\n"
+                      "pathlib.Path('h.txt').write_text(subprocess.run(['pxart', '-h'], capture_output=True, "
+                      "text=True).stdout)\n")
+    import sys
+    bench.main(["draw", str(out), "--runner", f"{sys.executable} {runner}"])
+    work = out / "sessions" / sid / "work"
+    assert pathlib.Path((work / "which.txt").read_text()) == (out / "bin" / "pxart").resolve()
+    assert "pxart" in (work / "h.txt").read_text()
+    assert str(ROOT / "pxart.py") in (out / "bin" / "pxart").read_text()
+
+
+def test_only_pxart_drawers_get_the_shim_and_scratch_px_isnt_scored(tmp_path, monkeypatch):
+    out = tmp_path / "run"
+    bench.main(["prepare", "--out", str(out), "--briefs", "walk", "--arms", "pxart,python", "--runs", "1",
+                "--seed", "t"])
+    runner = tmp_path / "runner.py"
+    runner.write_text("import os, sys, pathlib\nsys.stdin.read()\n"
+                      "pathlib.Path('path.txt').write_text(os.environ.get('PATH', ''))\n")
+    import sys
+    monkeypatch.setenv("PATH", "")  # an empty PATH must not leave a trailing entry (the current folder)
+    bench.main(["draw", str(out), "--runner", f"{sys.executable} {runner}"])
+    shim = str((out / "bin").resolve())
+    sessions = json.loads((out / "sessions.json").read_text())
+    for sid, s in sessions.items():
+        path = (out / "sessions" / sid / "work" / "path.txt").read_text()
+        assert path == (shim if s["arm"] == "pxart" else "")
+    sid = next(k for k, s in sessions.items() if s["arm"] == "pxart")
+    work = out / "sessions" / sid / "work"
+    (work / "tmp" / "scratch.px").write_text("pxart 1\nk #000000\nk\n")
+    assert bench.px_files(work) == []
+    (work / "walk.px").write_text("pxart 1\nk #000000\nk\n")
+    assert bench.px_files(work) == [work / "walk.px"]

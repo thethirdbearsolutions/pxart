@@ -103,8 +103,9 @@ def prompt_for(name, brief, arm_text):
               "out/ under this one:", ""]
     lines += [f"    out/{o}" for o in brief["outputs"]]
     lines += ["", arm_text, "",
-              "Work only in this folder. When the PNGs are in out/, write NOTES.md here: two or three lines on how "
-              "you drew it. Then stop."]
+              "Work only in this folder. Write previews and scratch files here too (tmp/ is yours), never in /tmp: "
+              "other drawers run at the same time. When the PNGs are in out/, write NOTES.md here: two or three lines "
+              "on how you drew it. Then stop."]
     return "\n".join(lines) + "\n"
 
 
@@ -135,19 +136,38 @@ def cmd_prepare(a):
                 sid = hashlib.sha256(f"{b}/{m}/{r}/{rng.random()}".encode()).hexdigest()[:10]
                 work = out / "sessions" / sid / "work"
                 (work / "out").mkdir(parents=True)
+                (work / "tmp").mkdir()  # the prompt's "tmp/ is yours", for a drawer handed the folder by hand too
                 (out / "sessions" / sid / "PROMPT.md").write_text(prompt_for(b, data["briefs"][b], data["arms"][m]))
                 sessions[sid] = {"brief": b, "arm": m, "run": r}
     (out / "sessions.json").write_text(json.dumps(sessions, indent=2) + "\n")
+    pxart_shim(out)  # DIR/bin/pxart, for drawers handed their folders by hand too
     print(f"prepared {len(sessions)} session(s) in {out}/sessions: {len(briefs)} brief(s) x {len(arms)} arm(s) x "
           f"{runs} run(s); sessions.json says which is which (keep it from reviewers)")
 
 
 # --- draw / judge: hand a prompt to a runner ------------------------------------------------------------------------
 
-def run_one(runner, prompt_path, cwd, log_path):
+def pxart_shim(out):
+    """DIR/bin/pxart: a `pxart` command that runs this checkout's pxart.py, so a drawer runs the pxart that `score`
+    measures, whether or not one is installed. Returns DIR/bin."""
+    bin_ = out / "bin"
+    bin_.mkdir(exist_ok=True)
+    shim = bin_ / "pxart"
+    shim.write_text(f"#!/bin/sh\nexec {shlex.join(pxart_cmd())} \"$@\"\n")
+    shim.chmod(0o755)
+    return bin_
+
+
+def run_one(runner, prompt_path, cwd, log_path, tmp, bin_=None):
+    """Run the runner once, with its own temp folder (TMPDIR, TMP and TEMP all point at `tmp`), so temp files made
+    by sessions that run at once don't meet, and with `bin_` (pxart_shim; a pxart drawer's) first on PATH."""
+    tmp.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "TMPDIR": str(tmp.resolve()), "TMP": str(tmp.resolve()), "TEMP": str(tmp.resolve())}
+    if bin_ is not None:  # no empty entry: on PATH that is the current folder
+        env["PATH"] = os.pathsep.join([str(bin_.resolve())] + [x for x in [os.environ.get("PATH")] if x])
     with open(prompt_path, "rb") as stdin, open(log_path, "wb") as log:
         return subprocess.run(shlex.split(runner), stdin=stdin, stdout=log, stderr=subprocess.STDOUT,
-                              cwd=cwd).returncode
+                              cwd=cwd, env=env).returncode
 
 
 def cmd_draw(a):
@@ -161,9 +181,11 @@ def cmd_draw(a):
             continue
         todo.append((sid, work))
     print(f"draw: {len(todo)} of {len(sessions)} session(s) to run")
+    bin_ = pxart_shim(out)
     with ThreadPoolExecutor(a.jobs) as pool:
         codes = list(pool.map(lambda t: run_one(a.runner, out / "sessions" / t[0] / "PROMPT.md", t[1],
-                                                out / "sessions" / t[0] / "runner.log"), todo))
+                                                out / "sessions" / t[0] / "runner.log", t[1] / "tmp",
+                                                bin_ if sessions[t[0]]["arm"] == "pxart" else None), todo))
     bad = [t[0] for t, c in zip(todo, codes) if c]
     if bad:
         print(f"draw: runner exited non-zero in {len(bad)} session(s): {', '.join(bad)} (runner.log in each)")
@@ -250,7 +272,7 @@ def faults_for(brief, files):
 
 
 def px_files(work):
-    return sorted(p for p in work.rglob("*.px") if "out" not in p.relative_to(work).parts[:1])
+    return sorted(p for p in work.rglob("*.px") if p.relative_to(work).parts[0] not in ("out", "tmp"))  # tmp/: scratch
 
 
 def px_check(work):
@@ -309,7 +331,7 @@ Write verdicts.json in this folder, every folder's id once:
 
     {{"<id>": {{"verdict": 4, "why": "one short line"}}, ...}}
 
-Then stop.
+Work only in this folder, and keep any scratch files out of /tmp: other reviewers run at the same time. Then stop.
 """
 
 
@@ -383,7 +405,8 @@ def cmd_judge(a):
         die(f"judge: no {reviewers_dir(out)}; run `score` first")
 
     def one(folder):
-        return run_one(a.runner, folder / "REVIEW.md", folder, folder.parent / f"{folder.name}.log")
+        return run_one(a.runner, folder / "REVIEW.md", folder, folder.parent / f"{folder.name}.log",
+                       folder.parent / f"{folder.name}.tmp")
     with ThreadPoolExecutor(a.jobs) as pool:
         codes = list(pool.map(one, folders))
     missing = [f.name for f in folders if not (f / "verdicts.json").exists()]
