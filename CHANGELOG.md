@@ -16,13 +16,13 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`check` no longer prints `ok` for a file it has just failed,** such as a walk with two identical frames under
-  `--strict`, or a slot colour missing from `--palette`. The file's own line reads `FAIL`, with its frame count, size
-  and colours. An empty file `--strict` fails no longer also counts as a warning (PX-91).
+- **`check` no longer prints `ok` on the line for a file it has just failed.** It happened with `--strict` (say, an
+  animation with two identical frames in a row) and with `--palette` lacking an alternative colour listed after `|`
+  on a palette line. The line now reads `FAIL`, still giving frame count, size and colours (PX-91).
 
-- **The benchmark in `bench/author/` now runs as its README shows with `claude -p`:** each drawer can run commands,
-  and a pxart drawer's `pxart` is this checkout's. Each session gets its own temp folder, and the prompt asks
-  drawers to keep previews out of the shared `/tmp` (PX-94).
+- **The repo's AI drawing benchmark (`bench/author/`) works with the `claude -p` command its README gives.** Before,
+  the AI sessions couldn't run any commands. Now they can, and each session keeps its temporary files in its own
+  folder. This matters only if you run the benchmark (PX-94).
 
 ## 2026-12-26
 
