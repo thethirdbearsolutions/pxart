@@ -20,7 +20,7 @@ def test_a_typo_for_anim_is_noted_and_strict_fails_it(tmp_path, capsys):
     p.write_text("pxart 1\nk #000000\ng #33aa33\n@anmi walk ms=90\n@frame walk/0\nkg\n@frame walk/1\ngk\n")
     code, out = check(capsys, p)
     assert code == 0
-    assert (f"{p}: line 4: unknown section @anmi (did you mean @anim?): pxart keeps it and the lines under it as is, "
+    assert (f"{p}: line 4: unknown section @anmi (did you mean @anim? as written, it does nothing): pxart keeps it and the lines under it as is, "
             "unread (check --strict fails on it)") in out
     assert out.splitlines()[-1].endswith("(check --strict fails on it)")
     code, out = check(capsys, "--strict", p)
@@ -31,7 +31,7 @@ def test_a_typo_for_variant_in_a_palette_file(tmp_path, capsys):
     p = tmp_path / "pal.px"
     p.write_text("pxart 1\nk #000000\n@varient night\nk #111111\n")
     code, out = check(capsys, p)
-    assert code == 0 and "line 3: unknown section @varient (did you mean @variant?)" in out
+    assert code == 0 and "line 3: unknown section @varient (did you mean @variant? as written, it does nothing)" in out
     assert out.splitlines()[0] == f"ok   {p}: palette file, 1 key(s)"
 
 
@@ -54,3 +54,20 @@ def test_font_sections_and_known_files_say_nothing(tmp_path, capsys):
     examples = pathlib.Path(__file__).resolve().parent.parent / "examples"
     _, out = check(capsys, examples)
     assert "unknown section" not in out
+
+
+def test_a_typo_for_palette_leads_the_errors_it_causes(tmp_path, capsys):
+    # every row's keys come from the palette @pallete fails to import: the typo's line is the cause, said first
+    (tmp_path / "pal.px").write_text("pxart 1\nk #000000\n")
+    p = tmp_path / "hero.px"
+    p.write_text("pxart 1\n@pallete pal.px\n@frame a\nk\n@frame b\nk\n")
+    code, out = check(capsys, p)
+    assert code == 1
+    lines = out.splitlines()
+    assert lines[0] == f"FAIL {p}: 2 error(s)"
+    assert lines[1] == (f"     {p}: line 2: unknown section @pallete (did you mean @palette? as written, it does "
+                        "nothing): pxart keeps it and the lines under it as is, unread (check --strict fails on it)")
+    assert "E_UNKNOWN_KEY" in lines[2]
+    code, out = check(capsys, "--strict", p)
+    assert code == 1 and "E_UNKNOWN_SECTION: unknown section @pallete (did you mean @palette?)" in out
+    assert "as written" not in out  # under --strict the error itself says it

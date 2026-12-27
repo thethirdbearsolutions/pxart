@@ -2031,7 +2031,8 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                 state = "header" if not doc.frames else state
             else:
                 if strict and word not in FONT_SECTIONS:
-                    err("E_UNKNOWN_SECTION", f"unknown section {word}", n)
+                    near = difflib.get_close_matches(word, SECTIONS + FONT_SECTIONS, n=1, cutoff=0.6)
+                    err("E_UNKNOWN_SECTION", f"unknown section {word}" + (f" (did you mean {near[0]}?)" if near else ""), n)
                 keep(("ext", len(doc.extensions)))
                 doc.extensions.append(s)
                 state = "ext"
@@ -5320,6 +5321,8 @@ def cmd_check(a):
                 except PxError as e:
                     failed = True
                     print(f"FAIL {path}: {len(e.issues)} error(s)")
+                    for note in [] if a.strict else sections_in_text(path):  # the likely cause, first
+                        print(f"     {path}: {note}")
                     for i in e.issues:
                         print(f"     {i}")
                 continue
@@ -5328,6 +5331,8 @@ def cmd_check(a):
             except PxError as e:
                 failed = True
                 print(f"FAIL {path}: {len(e.issues)} error(s)")
+                for note in [] if a.strict else sections_in_text(path):  # the likely cause, first
+                    print(f"     {path}: {note}")
                 for i in e.issues:
                     print(f"     {i}")
                 continue
@@ -6580,16 +6585,26 @@ def unknown_sections(doc):
     """check's notes on @sections pxart doesn't read, kept as is with the lines under them up to the next @ line:
     'line 3: unknown section @anmi (did you mean @anim?): pxart keeps it and the lines under it as is, unread'. A
     typo'd @variant or @anim does nothing otherwise. FONT_SECTIONS are known (export --font reads them)."""
-    out = []
-    for i, text in enumerate(doc.extensions):
-        word = text.split()[0] if text.startswith("@") else None
-        if not word or word in FONT_SECTIONS:
-            continue
-        near = difflib.get_close_matches(word, SECTIONS + FONT_SECTIONS, n=1, cutoff=0.6)
-        out.append(f"line {doc.at.get(('ext', i))}: unknown section {word}" + (f" (did you mean {near[0]}?)" if near
-                   else f" (pxart reads {' '.join(SECTIONS)})") + ": pxart keeps it and the lines under it as is, "
-                   "unread (check --strict fails on it)")
-    return out
+    return [said_section(text.split()[0], doc.at.get(("ext", i))) for i, text in enumerate(doc.extensions)
+            if text.startswith("@") and text.split()[0] not in FONT_SECTIONS]
+
+
+def said_section(word, n):
+    near = difflib.get_close_matches(word, SECTIONS + FONT_SECTIONS, n=1, cutoff=0.6)
+    return (f"line {n}: unknown section {word}" + (f" (did you mean {near[0]}? as written, it does nothing)" if near
+            else f" (pxart reads {' '.join(SECTIONS)})") + ": pxart keeps it and the lines under it as is, unread "
+            "(check --strict fails on it)")
+
+
+def sections_in_text(path):
+    """said_section for each unknown @section line of a file that didn't parse, from its text: a typo'd @palette leaves
+    every row's keys unknown, and its own line is the cause."""
+    try:
+        lines = pathlib.Path(path).read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    return [said_section(w, n) for n, line in enumerate(lines, 1) if line.startswith("@")
+            and (w := line.split()[0]) not in SECTIONS + FONT_SECTIONS and re.fullmatch(r"@\w+", w)]
 
 
 def frames_edit(a, doc, sel, picked):
