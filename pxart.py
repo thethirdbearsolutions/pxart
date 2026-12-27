@@ -5311,6 +5311,9 @@ def cmd_check(a):
                     for name, ks in half_variants(pdoc):
                         print(f"     {path}: {said_half(pdoc, name, ks)}")
                         tally["warnings"] += 1
+                    for note in unknown_sections(pdoc):  # --strict failed at parse already
+                        print(f"     {path}: {note}")
+                        tally["warnings"] += 1
                     for note in lost if not a.strict else []:
                         print(f"     {path}: {note} (check --strict fails on it)")
                         tally["warnings"] += 1
@@ -5419,6 +5422,7 @@ def cmd_check(a):
                         print(f"FAIL {path}:{n}: E_SELECT: {msg}")
                     else:
                         notes.append(f"line {n}: {msg} (check --strict fails on it)")
+                notes += unknown_sections(doc)  # --strict failed at parse already
                 picked = {id(it.frame) for it in its if it.frame}
                 for g, run, wrap in repeated_frames(doc):
                     if sum(id(f) in picked for f in run) < 2:  # FILE:walk/2 alone says nothing of walk/0 and walk/1
@@ -6567,6 +6571,25 @@ def orphans(doc):
     have = set(doc.groups())
     return [(f"@anim {g}", doc.at.get(("anim", g))) for g in doc.anims if g not in have] + \
         [(f"@still {g}", doc.at.get(("still", g))) for g in doc.stills if g != "*" and g not in have]
+
+
+SECTIONS = ("@frame", "@palette", "@ramp", "@variant", "@anim", "@still")  # what parse reads; FONT_SECTIONS: export --font
+
+
+def unknown_sections(doc):
+    """check's notes on @sections pxart doesn't read, kept as is with the lines under them up to the next @ line:
+    'line 3: unknown section @anmi (did you mean @anim?): pxart keeps it and the lines under it as is, unread'. A
+    typo'd @variant or @anim does nothing otherwise. FONT_SECTIONS are known (export --font reads them)."""
+    out = []
+    for i, text in enumerate(doc.extensions):
+        word = text.split()[0] if text.startswith("@") else None
+        if not word or word in FONT_SECTIONS:
+            continue
+        near = difflib.get_close_matches(word, SECTIONS + FONT_SECTIONS, n=1, cutoff=0.6)
+        out.append(f"line {doc.at.get(('ext', i))}: unknown section {word}" + (f" (did you mean {near[0]}?)" if near
+                   else f" (pxart reads {' '.join(SECTIONS)})") + ": pxart keeps it and the lines under it as is, "
+                   "unread (check --strict fails on it)")
+    return out
 
 
 def frames_edit(a, doc, sel, picked):

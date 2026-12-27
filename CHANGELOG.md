@@ -16,6 +16,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
+- **`check` now notes a section name it doesn't know, such as `@anmi` or `@varient`,** at its line and with the
+  name it may be a typo for. Before, the misspelt section and the lines under it were silently ignored, so an
+  animation's timing or a night palette could go missing with `check` saying `ok` (PX-95).
+
 - **`check` no longer prints `ok` on the line for a file it has just failed.** It happened with `--strict` (say, an
   animation with two identical frames in a row) and with `--palette` lacking an alternative colour listed after `|`
   on a palette line. The line now reads `FAIL`, still giving frame count, size and colours (PX-91).
