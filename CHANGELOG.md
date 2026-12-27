@@ -16,9 +16,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **The benchmark in `bench/author/` now runs as its README shows with `claude -p`:** the example command lets each
-  drawer run commands. Sessions running side by side each get their own temp folder, so their preview images can't
-  overwrite each other's (PX-94).
+- **The benchmark in `bench/author/` now runs as its README shows with `claude -p`:** each drawer can run commands,
+  and `pxart` there is this checkout's. Sessions running side by side each get their own temp folder, so their
+  preview images can't overwrite each other's (PX-94).
 
 ## 2026-12-26
 

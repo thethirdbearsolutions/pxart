@@ -28,14 +28,16 @@ That one command runs every step:
   not in the pack, a score outside 1 to 5).
 
 `--runner` is any command that reads a prompt on stdin and works in the current folder, as a fresh session each
-time. Each session also gets its own temp folder, with `TMPDIR`, `TMP` and `TEMP` pointing at it (`work/tmp/` for
+time. `my-run/bin/pxart` runs this checkout's pxart, and `draw` puts it first on each drawer's `PATH`, so drawers use
+the pxart that `score` measures. Each session also gets its own temp folder, with `TMPDIR`, `TMP` and `TEMP` pointing at it (`work/tmp/` for
 a drawer, `<brief>-<n>.tmp/` beside a reviewer's folder), and the drawing prompt says to keep previews out of `/tmp`,
 so sessions running at once (`--jobs`) don't overwrite each other's `/tmp/preview.png`. A run costs one session per drawing and two per brief to judge, so the default grid (the pilot: 2 briefs × 3
 arms × 3 runs) is 18 drawing sessions and 4 reviews. Widen it with `--briefs`, `--arms` and `--runs`.
 
 The steps also run one at a time, and the runner is optional:
-- Without `--runner`, hand each `PROMPT.md` to a drawer yourself; `score` reads whatever PNGs are in each
-  `work/out/`, and names any that are missing.
+- Without `--runner`, hand each `PROMPT.md` to a drawer yourself, started in that session's `work/` folder (the
+  prompt's "this folder") with `my-run/bin` first on `PATH`; `score` reads whatever PNGs are in each `work/out/`, and
+  names any that are missing.
 - Hand each `my-run.reviewers/` folder to a fresh reviewer the same way.
 
 `sessions.json` and `review/*.manifest.json` say which session is which arm. They stay in the run folder, and a

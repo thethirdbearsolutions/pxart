@@ -260,3 +260,21 @@ def test_each_session_gets_its_own_temp_folder(tmp_path):
         tmp = pathlib.Path((reviewers / f"walk-{r}" / "tmpdir.txt").read_text())
         assert tmp == (reviewers / f"walk-{r}.tmp").resolve()  # beside the reviewer's folder, not among its renders
         assert not (reviewers / f"walk-{r}" / "tmp").exists()
+
+
+def test_drawers_run_this_checkouts_pxart(tmp_path):
+    out = tmp_path / "run"
+    bench.main(["prepare", "--out", str(out), "--briefs", "walk", "--arms", "pxart", "--runs", "1", "--seed", "t"])
+    sid = next(iter(json.loads((out / "sessions.json").read_text())))
+    assert (out / "sessions" / sid / "work" / "tmp").is_dir()  # the prompt's tmp/, before any runner
+    runner = tmp_path / "runner.py"
+    runner.write_text("import shutil, subprocess, sys, pathlib\nsys.stdin.read()\n"
+                      "pathlib.Path('which.txt').write_text(shutil.which('pxart'))\n"
+                      "pathlib.Path('h.txt').write_text(subprocess.run(['pxart', '-h'], capture_output=True, "
+                      "text=True).stdout)\n")
+    import sys
+    bench.main(["draw", str(out), "--runner", f"{sys.executable} {runner}"])
+    work = out / "sessions" / sid / "work"
+    assert pathlib.Path((work / "which.txt").read_text()) == (out / "bin" / "pxart").resolve()
+    assert "pxart" in (work / "h.txt").read_text()
+    assert str(ROOT / "pxart.py") in (out / "bin" / "pxart").read_text()
