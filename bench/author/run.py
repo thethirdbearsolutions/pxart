@@ -103,8 +103,9 @@ def prompt_for(name, brief, arm_text):
               "out/ under this one:", ""]
     lines += [f"    out/{o}" for o in brief["outputs"]]
     lines += ["", arm_text, "",
-              "Work only in this folder. When the PNGs are in out/, write NOTES.md here: two or three lines on how "
-              "you drew it. Then stop."]
+              "Work only in this folder. Write previews and scratch files here too (tmp/ is yours), never in /tmp: "
+              "other drawers run at the same time. When the PNGs are in out/, write NOTES.md here: two or three lines "
+              "on how you drew it. Then stop."]
     return "\n".join(lines) + "\n"
 
 
@@ -144,10 +145,14 @@ def cmd_prepare(a):
 
 # --- draw / judge: hand a prompt to a runner ------------------------------------------------------------------------
 
-def run_one(runner, prompt_path, cwd, log_path):
+def run_one(runner, prompt_path, cwd, log_path, tmp):
+    """Run the runner once, with its own temp folder (TMPDIR, TMP and TEMP all point at `tmp`), so sessions that run
+    at once can't overwrite each other's /tmp/preview.png."""
+    tmp.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "TMPDIR": str(tmp.resolve()), "TMP": str(tmp.resolve()), "TEMP": str(tmp.resolve())}
     with open(prompt_path, "rb") as stdin, open(log_path, "wb") as log:
         return subprocess.run(shlex.split(runner), stdin=stdin, stdout=log, stderr=subprocess.STDOUT,
-                              cwd=cwd).returncode
+                              cwd=cwd, env=env).returncode
 
 
 def cmd_draw(a):
@@ -163,7 +168,7 @@ def cmd_draw(a):
     print(f"draw: {len(todo)} of {len(sessions)} session(s) to run")
     with ThreadPoolExecutor(a.jobs) as pool:
         codes = list(pool.map(lambda t: run_one(a.runner, out / "sessions" / t[0] / "PROMPT.md", t[1],
-                                                out / "sessions" / t[0] / "runner.log"), todo))
+                                                out / "sessions" / t[0] / "runner.log", t[1] / "tmp"), todo))
     bad = [t[0] for t, c in zip(todo, codes) if c]
     if bad:
         print(f"draw: runner exited non-zero in {len(bad)} session(s): {', '.join(bad)} (runner.log in each)")
@@ -383,7 +388,8 @@ def cmd_judge(a):
         die(f"judge: no {reviewers_dir(out)}; run `score` first")
 
     def one(folder):
-        return run_one(a.runner, folder / "REVIEW.md", folder, folder.parent / f"{folder.name}.log")
+        return run_one(a.runner, folder / "REVIEW.md", folder, folder.parent / f"{folder.name}.log",
+                       folder.parent / f"{folder.name}.tmp")
     with ThreadPoolExecutor(a.jobs) as pool:
         codes = list(pool.map(one, folders))
     missing = [f.name for f in folders if not (f / "verdicts.json").exists()]

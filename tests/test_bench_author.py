@@ -218,3 +218,45 @@ def test_px_check_off_arm_and_non_ascii_keys(tmp_path):
     import csv
     rows = {r["arm"]: r for r in csv.DictReader(open(out / "faults.csv"))}
     assert rows["pxart"]["off_arm"] == "1" and rows["python"]["off_arm"] == "1"  # pxart drew no .px; python did
+
+
+def test_each_session_gets_its_own_temp_folder(tmp_path):
+    # a stand-in runner: it notes the TMPDIR it was given, saves a preview under a common name there, then delivers
+    out = tmp_path / "run"
+    bench.main(["prepare", "--out", str(out), "--briefs", "walk", "--arms", "pxart,python", "--runs", "1",
+                "--seed", "t"])
+    runner = tmp_path / "runner.py"
+    runner.write_text(
+        "import os, pathlib, shutil, sys\n"
+        "sys.stdin.read()\n"
+        "tmp = pathlib.Path(os.environ['TMPDIR'])\n"
+        "assert os.environ['TMP'] == os.environ['TEMP'] == str(tmp) and tmp.is_dir()\n"
+        "(tmp / 'preview.png').write_text(os.getcwd())\n"
+        "pathlib.Path('tmpdir.txt').write_text(str(tmp))\n"
+        f"src = pathlib.Path({str(tmp_path / 'walk')!r})\n"
+        "if pathlib.Path('out').is_dir():\n"
+        "    for p in src.iterdir():\n"
+        "        shutil.copy(p, pathlib.Path('out') / p.name)\n"
+        "else:\n"
+        "    pathlib.Path('verdicts.json').write_text('{}')\n")
+    (tmp_path / "walk").mkdir()
+    walk_files(tmp_path / "walk", [(8, 15), (11, 12), (15, 8), (12, 11)])
+    import sys
+    cmd = f"{sys.executable} {runner}"
+    bench.main(["draw", str(out), "--runner", cmd, "--jobs", "2"])
+    seen = []
+    for sid in json.loads((out / "sessions.json").read_text()):
+        work = out / "sessions" / sid / "work"
+        tmp = pathlib.Path((work / "tmpdir.txt").read_text())
+        assert tmp == (work / "tmp").resolve()  # inside the session's own folder
+        assert (tmp / "preview.png").read_text() == str(work.resolve())  # nobody else's preview over it
+        seen.append(tmp)
+        assert "never in /tmp" in (out / "sessions" / sid / "PROMPT.md").read_text()
+    assert len(set(seen)) == 2
+    bench.main(["score", str(out)])
+    bench.main(["judge", str(out), "--runner", cmd, "--jobs", "2"])
+    reviewers = tmp_path / "run.reviewers"
+    for r in (1, 2):
+        tmp = pathlib.Path((reviewers / f"walk-{r}" / "tmpdir.txt").read_text())
+        assert tmp == (reviewers / f"walk-{r}.tmp").resolve()  # beside the reviewer's folder, not among its renders
+        assert not (reviewers / f"walk-{r}" / "tmp").exists()

@@ -10,8 +10,12 @@ Then it measures two things separately:
 - how many checkable faults each run left.
 
 ```
-python3 bench/author/run.py all --out /tmp/bench/my-run --runner 'claude -p --permission-mode acceptEdits'
+python3 bench/author/run.py all --out /tmp/bench/my-run \
+  --runner 'claude -p --permission-mode acceptEdits --allowedTools Bash --strict-mcp-config'
 ```
+
+A `claude -p` session can't stop to ask for permission, so the runner has to allow Bash up front, or no drawer can
+run pxart or Python. `--strict-mcp-config` with no `--mcp-config` starts each session without your MCP connectors.
 
 That one command runs every step:
 - `prepare` writes one folder per session (`sessions/<id>/PROMPT.md` and `work/`);
@@ -24,7 +28,9 @@ That one command runs every step:
   not in the pack, a score outside 1 to 5).
 
 `--runner` is any command that reads a prompt on stdin and works in the current folder, as a fresh session each
-time. A run costs one session per drawing and two per brief to judge, so the default grid (the pilot: 2 briefs × 3
+time. Each session also gets its own temp folder, with `TMPDIR`, `TMP` and `TEMP` pointing at it (`work/tmp/` for
+a drawer, `<brief>-<n>.tmp/` beside a reviewer's folder), and the drawing prompt says to keep previews out of `/tmp`,
+so sessions running at once (`--jobs`) don't overwrite each other's `/tmp/preview.png`. A run costs one session per drawing and two per brief to judge, so the default grid (the pilot: 2 briefs × 3
 arms × 3 runs) is 18 drawing sessions and 4 reviews. Widen it with `--briefs`, `--arms` and `--runs`.
 
 The steps also run one at a time, and the runner is optional:

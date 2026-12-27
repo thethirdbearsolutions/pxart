@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-27
+
+### Fixed
+
+- **The benchmark in `bench/author/` now runs as its README shows with `claude -p`:** the example command lets each
+  drawer run commands. Sessions running side by side each get their own temp folder, so their preview images can't
+  overwrite each other's (PX-94).
+
 ## 2026-12-26
 
 ### Added
