@@ -278,3 +278,26 @@ def test_drawers_run_this_checkouts_pxart(tmp_path):
     assert pathlib.Path((work / "which.txt").read_text()) == (out / "bin" / "pxart").resolve()
     assert "pxart" in (work / "h.txt").read_text()
     assert str(ROOT / "pxart.py") in (out / "bin" / "pxart").read_text()
+
+
+def test_only_pxart_drawers_get_the_shim_and_scratch_px_isnt_scored(tmp_path, monkeypatch):
+    out = tmp_path / "run"
+    bench.main(["prepare", "--out", str(out), "--briefs", "walk", "--arms", "pxart,python", "--runs", "1",
+                "--seed", "t"])
+    runner = tmp_path / "runner.py"
+    runner.write_text("import os, sys, pathlib\nsys.stdin.read()\n"
+                      "pathlib.Path('path.txt').write_text(os.environ.get('PATH', ''))\n")
+    import sys
+    monkeypatch.setenv("PATH", "")  # an empty PATH must not leave a trailing entry (the current folder)
+    bench.main(["draw", str(out), "--runner", f"{sys.executable} {runner}"])
+    shim = str((out / "bin").resolve())
+    sessions = json.loads((out / "sessions.json").read_text())
+    for sid, s in sessions.items():
+        path = (out / "sessions" / sid / "work" / "path.txt").read_text()
+        assert path == (shim if s["arm"] == "pxart" else "")
+    sid = next(k for k, s in sessions.items() if s["arm"] == "pxart")
+    work = out / "sessions" / sid / "work"
+    (work / "tmp" / "scratch.px").write_text("pxart 1\nk #000000\nk\n")
+    assert bench.px_files(work) == []
+    (work / "walk.px").write_text("pxart 1\nk #000000\nk\n")
+    assert bench.px_files(work) == [work / "walk.px"]
