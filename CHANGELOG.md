@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-28
+
+### Fixed
+
+- **`check` on a sprite now warns about a misspelt section in a palette file it imports, such as `@varient night`,
+  naming that file and line.** And when `render` or `sheet` can't find the `--variant` you asked for, the error points
+  at that misspelt line (PX-97).
+
 ## 2026-12-27
 
 ### Fixed

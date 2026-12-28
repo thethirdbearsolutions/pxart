@@ -1,0 +1,85 @@
+"""A typo'd @section in a palette file is seen from the sprite that imports it: check notes it at the palette file's
+line, and an unknown --variant names it (PX-97)."""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+import pxart  # noqa: E402
+
+PAL = "pxart 1\nk #222034\nw #eeeeee\n\n@varient night\nw #333344\n"
+HERO = "pxart 1\n@palette pal.px\n@frame idle\nkwk\nwkw\n"
+
+
+def run(capsys, *argv):
+    try:
+        pxart.main([*map(str, argv)])
+        code = 0
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 1
+        if isinstance(e.code, str):
+            return code, capsys.readouterr().out + e.code
+    got = capsys.readouterr()
+    return code, got.out + got.err
+
+
+def files(tmp_path, pal=PAL, hero=HERO):
+    (tmp_path / "pal.px").write_text(pal)
+    (tmp_path / "hero.px").write_text(hero)
+    return tmp_path / "hero.px"
+
+
+def test_check_on_the_sprite_notes_the_palette_files_typo(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    files(tmp_path)
+    code, out = run(capsys, "check", "hero.px")
+    assert code == 0
+    assert ("hero.px: palette pal.px line 5: unknown section @varient (did you mean @variant? as written, it does "
+            "nothing)") in out
+
+
+def test_render_names_the_typod_line_for_a_missing_variant(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    files(tmp_path)
+    for cmd in (["render", "hero.px", "--variant", "night", "-o", "x.png"],
+                ["sheet", "hero.px", "--variant", "night", "-o", "s.png"]):
+        code, out = run(capsys, *cmd)
+        assert code == 1
+        assert ("E_SELECT: unknown variant 'night' (have: none); pal.px line 5 has @varient night, which pxart "
+                "doesn't read (did you mean @variant?)") in out
+
+
+def test_a_typo_in_the_sprite_itself_is_named_too(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "lamp.px").write_text("pxart 1\nk #000000\n@Variant night\nk #111111\n@frame a\nk\n")
+    code, out = run(capsys, "render", "lamp.px", "--variant", "night", "-o", "x.png")
+    assert code == 1 and "this file line 3 has @Variant night, which pxart doesn't read" in out
+
+
+def test_a_nested_import_is_named_from_the_sprites_folder(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "base.px").write_text("pxart 1\nq #ff0000\n@Variant dusk\nq #880000\n")
+    (tmp_path / "mid.px").write_text("@palette sub/base.px\nz #00ff00\n")
+    (tmp_path / "two.px").write_text("@palette mid.px\n@frame a\nqz\n")
+    code, out = run(capsys, "check", "two.px")
+    assert code == 0 and "two.px: palette sub/base.px line 3: unknown section @Variant (did you mean @variant?" in out
+    code, out = run(capsys, "check", "mid.px")
+    assert "mid.px: palette sub/base.px line 3: unknown section @Variant" in out
+
+
+def test_a_games_own_section_in_a_palette_file_is_left_to_that_file(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    files(tmp_path, pal="pxart 1\nk #222034\nw #eeeeee\n@hitbox 0 0 2 2\n")
+    code, out = run(capsys, "check", "hero.px")
+    assert code == 0 and "hitbox" not in out
+    code, out = run(capsys, "render", "hero.px", "--variant", "night", "-o", "x.png")
+    assert code == 1 and out.rstrip().endswith("(have: none)")
+
+
+def test_a_variant_that_exists_beside_the_typo_renders(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    files(tmp_path, pal=PAL + "\n@variant dusk\nw #888888\n")
+    code, out = run(capsys, "render", "hero.px", "--variant", "dusk", "-o", "x.png")
+    assert code == 0
+    code, out = run(capsys, "render", "hero.px", "--variant", "night", "-o", "x.png")
+    assert code == 1 and "(have: dusk); pal.px line 5 has @varient night" in out

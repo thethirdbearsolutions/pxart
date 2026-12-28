@@ -284,7 +284,8 @@ CHECKING
       a warning is a note line). A directory checks every .px and .map under it, recursively,
       sorted by path; a palette file (no frames) is checked as one: 'ok   palette.px: palette file,
       17 key(s), variants night'. P is a .px, .gpl, .hex, or text of #rrggbb. --strict also
-      fails an empty file, unknown @sections, @anim/@still lines with no frames, and E_SAME_FRAMES: neighbour
+      fails an empty file, unknown @sections (a typo'd one in a palette file is noted on the sprites
+      that import it too), @anim/@still lines with no frames, and E_SAME_FRAMES: neighbour
       frames of an animation that draw alike in every variant, the loop's wrap too (a
       hold is one frame with a longer ms=); a file failed so reads FAIL. Else each is a note.
       Exit 1 on any failure. --exclude GLOB leaves files out, as for sheet.
@@ -1547,6 +1548,7 @@ class Doc:
         self.frames = []
         self.implicit = False       # one unnamed grid, no @frame
         self.extensions = []        # unknown @sections kept verbatim (lenient mode)
+        self.imported_sections = [] # (palette file's path, line, text) of each unknown @section line its imports have
         # Source layout, so an edit rewrites only what changed (see text()).
         self.lead = {}              # anchor -> blank/comment lines just above that line
         self.raw = {}               # anchor -> (line as text() writes it, line as the file had it)
@@ -1570,7 +1572,7 @@ class Doc:
             if variant not in self.variants and variant not in self.shared_variants:
                 have = sorted(set(self.variants) | set(self.shared_variants))
                 fail("E_SELECT", f"unknown variant {variant!r} (have: {', '.join(have) or 'none'})"
-                     + guess(variant, have), path=self.path)
+                     + guess(variant, have) + typod_variant(self, variant), path=self.path)
             pal.update(self.shared_variants.get(variant, {}))
             pal.update(self.variants.get(variant, {}))
         return pal
@@ -1807,6 +1809,8 @@ def imports(doc, ref, sub):
         doc.shared_variants.setdefault(vname, {}).update(over)
     doc.shared_ramps.update(sub.shared_ramps)
     doc.shared_ramps.update(sub.ramps)
+    doc.imported_sections += [(sub.path, sub.at.get(("ext", i)), t) for i, t in enumerate(sub.extensions)
+                              if is_section_word(t.split()[0] if t.strip() else "")] + sub.imported_sections
 
 
 def start_doc(path, palette=None, into=None):
@@ -4655,7 +4659,7 @@ def legend_issues(path, failed, variant, some_have):
     """load_legend's errors, one line per entry, except that entries failing alike share one line: a --variant no
     legend file has is one line naming the variants they do have (with how many entries have each), and any other
     message that repeats is one line naming its entries."""
-    lack = re.compile(r"^unknown variant '.*' \(have: (.*?)\)(; did you mean '.*'\?)?$")
+    lack = re.compile(r"^unknown variant '.*' \(have: (.*?)\)(; .*)?$")
     issues = []
     if variant and not some_have and any(lack.match(f[4]) for f in failed):
         have = {}
@@ -5313,7 +5317,7 @@ def cmd_check(a):
                     for name, ks in half_variants(pdoc):
                         print(f"     {path}: {said_half(pdoc, name, ks)}")
                         tally["warnings"] += 1
-                    for note in unknown_sections(pdoc):  # --strict failed at parse already
+                    for note in unknown_sections(pdoc) + imported_sections(pdoc):  # --strict failed at parse already
                         print(f"     {path}: {note}")
                         tally["warnings"] += 1
                     for note in lost if not a.strict else []:
@@ -5422,6 +5426,7 @@ def cmd_check(a):
                 for name, ks in partly_lit(doc):
                     notes.append(said_partly(doc, name, ks))
                 notes += unknown_sections(doc)  # --strict failed at parse already; before orphans, as lines go
+                notes += imported_sections(doc)
                 for text, n in orphans(doc):
                     msg = f"{text!r} names a group with no frames; remove the line or add frames to it"
                     if a.strict:
@@ -6588,6 +6593,36 @@ def unknown_sections(doc):
     typo'd @variant or @anim does nothing otherwise. FONT_SECTIONS are known (export --font reads them)."""
     return [said_section(text.split()[0], doc.at.get(("ext", i))) for i, text in enumerate(doc.extensions)
             if is_section_word(text.split()[0] if text.strip() else "")]
+
+
+def typod_variant(doc, variant):
+    """For an unknown --variant: where the file or a palette file it imports has a near miss for @variant (a
+    @varient night pxart doesn't read), '; pal.px line 24 has @varient night, which pxart doesn't read (did you mean
+    @variant?)'. Those naming `variant` if any do, else every one; '' if none."""
+    near = [(doc.path, doc.at.get(("ext", i)), t) for i, t in enumerate(doc.extensions)] + doc.imported_sections
+    near = [(p, n, t) for p, n, t in near if t.strip() and is_section_word(t.split()[0])
+            and "@variant" in near_sections(t.split()[0])]
+    near = [x for x in near if x[2].split()[1:2] == [variant]] or near
+    return "".join(f"; {shown_from(doc, p)} line {n} has {t}, which pxart doesn't read (did you mean @variant?)"
+                   for p, n, t in near)
+
+
+def shown_from(doc, path):
+    """path as said in a note on doc: relative to doc's folder, as its @palette line names it."""
+    if path is None or doc.path is None:
+        return str(path or doc.path or "the file")
+    if pathlib.Path(path).resolve() == doc.path.resolve():
+        return "this file"
+    return pathlib.Path(os.path.relpath(pathlib.Path(path).resolve(), doc.path.resolve().parent)).as_posix()
+
+
+def imported_sections(doc):
+    """check's notes, on a sprite, on its palette files' @sections that look like typos of one pxart reads:
+    'palette pal.px line 24: unknown section @varient (did you mean @variant? as written, it does nothing)'. A palette
+    file's own sections that are near nothing (a game's) are left to check on that file."""
+    return [f"palette {shown_from(doc, p)} line {n}: unknown section {w} (did you mean {' or '.join(near)}? as "
+            "written, it does nothing)" for p, n, t in dict.fromkeys(doc.imported_sections)
+            if (near := near_sections(w := t.split()[0]))]
 
 
 def is_section_word(word):
