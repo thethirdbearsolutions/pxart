@@ -284,8 +284,8 @@ CHECKING
       a warning is a note line). A directory checks every .px and .map under it, recursively,
       sorted by path; a palette file (no frames) is checked as one: 'ok   palette.px: palette file,
       17 key(s), variants night'. P is a .px, .gpl, .hex, or text of #rrggbb. --strict also
-      fails an empty file, unknown @sections (a typo'd one in a palette file is noted on the sprites
-      that import it too), @anim/@still lines with no frames, and E_SAME_FRAMES: neighbour
+      fails an empty file, unknown @sections (else noted; a palette file's typo'd one on its
+      sprites too), @anim/@still lines with no frames, and E_SAME_FRAMES: neighbour
       frames of an animation that draw alike in every variant, the loop's wrap too (a
       hold is one frame with a longer ms=); a file failed so reads FAIL. Else each is a note.
       Exit 1 on any failure. --exclude GLOB leaves files out, as for sheet.
@@ -1548,7 +1548,7 @@ class Doc:
         self.frames = []
         self.implicit = False       # one unnamed grid, no @frame
         self.extensions = []        # unknown @sections kept verbatim (lenient mode)
-        self.imported_sections = [] # (palette file's path, line, text) of each unknown @section line its imports have
+        self.imported_sections = [] # (palette file's path, line, text, keys under it) per unknown @section of imports
         # Source layout, so an edit rewrites only what changed (see text()).
         self.lead = {}              # anchor -> blank/comment lines just above that line
         self.raw = {}               # anchor -> (line as text() writes it, line as the file had it)
@@ -1809,8 +1809,7 @@ def imports(doc, ref, sub):
         doc.shared_variants.setdefault(vname, {}).update(over)
     doc.shared_ramps.update(sub.shared_ramps)
     doc.shared_ramps.update(sub.ramps)
-    doc.imported_sections += [(sub.path, sub.at.get(("ext", i)), t) for i, t in enumerate(sub.extensions)
-                              if is_section_word(t.split()[0] if t.strip() else "")] + sub.imported_sections
+    doc.imported_sections += [x for x in own_sections(sub) + sub.imported_sections if x not in doc.imported_sections]
 
 
 def start_doc(path, palette=None, into=None):
@@ -4670,7 +4669,10 @@ def legend_issues(path, failed, variant, some_have):
         issues.append(Issue("E_SELECT", f"no legend file has @variant {variant!r}; " + (
             "the legend's variants: " + ", ".join(f"{v} ({c} entr{'y' if c == 1 else 'ies'})"
                                                   for v, c in sorted(have.items(), key=lambda vc: (-vc[1], vc[0])))
-            if have else "its files have no variants"), str(path)))
+            if have else "its files have no variants") + "".join(dict.fromkeys(  # where a typo'd @varient is
+                t for f in failed if (m := lack.match(f[4])) for t in re.findall(r"; [^;]* has @\S+ .*?\(did you "
+                                                                               r"mean @variant\?\)", m.group(2) or ""))),
+            str(path)))
         failed = [f for f in failed if not lack.match(f[4])]
     groups = {}  # a missing file is its own problem: entries of one file share a line
     for f in failed:
@@ -6595,19 +6597,32 @@ def unknown_sections(doc):
             if is_section_word(text.split()[0] if text.strip() else "")]
 
 
+def own_sections(doc):
+    """(resolved path, line, text, keys the lines under it name) for each unknown @section line of doc's own."""
+    out, path = [], doc.path.resolve() if doc.path else None
+    under = False  # the lines since the last section line are its own
+    for i, t in enumerate(doc.extensions):
+        if t.startswith("@"):
+            under = bool(t.strip()) and is_section_word(t.split()[0])
+            if under:
+                out.append((path, doc.at.get(("ext", i)), t, []))
+        elif under and (m := PAL_RE.match(t)):
+            out[-1][3].append(m.group(1))
+    return [(p, n, t, tuple(ks)) for p, n, t, ks in out]
+
+
 def typod_variant(doc, variant):
     """typod_variants as the unknown --variant error's tail: '; pal.px line 24 has @varient night, which ...'."""
     return "".join(f"; {shown_from(doc, p)} line {n} has {t}, which pxart doesn't read (did you mean @variant?)"
-                   for p, n, t in typod_variants(doc, variant))
+                   for p, n, t, _ in typod_variants(doc, variant))
 
 
 def typod_variants(doc, variant, named=False):
     """For an unknown --variant: where the file or a palette file it imports has a near miss for @variant (a
-    @varient night pxart doesn't read), as (path, line, text). Those naming `variant`, or a name near it (@varient nite for night); with `named`, only those naming
-    it exactly (a night that renders without them)."""
-    near = [(doc.path, doc.at.get(("ext", i)), t) for i, t in enumerate(doc.extensions)] + doc.imported_sections
-    near = [(p, n, t) for p, n, t in dict.fromkeys(near) if t.strip() and is_section_word(t.split()[0])
-            and "@variant" in near_sections(t.split()[0])]
+    @varient night pxart doesn't read), as own_sections gives them. Those naming `variant`, or a name near it
+    (@varient nite for night); with `named`, only those naming it exactly (a night that renders without them)."""
+    near = [x for x in dict.fromkeys(own_sections(doc) + doc.imported_sections)
+            if "@variant" in near_sections(x[2].split()[0])]
     near = [x for x in near if x[2].split()[1:2] == [variant]] or ([] if named else [
         x for x in near if difflib.get_close_matches(variant, x[2].split()[1:2], cutoff=0.6)])
     return near
@@ -6619,7 +6634,10 @@ def shown_from(doc, path):
         return str(path or doc.path or "the file")
     if pathlib.Path(path).resolve() == doc.path.resolve():
         return "this file"
-    return pathlib.Path(os.path.relpath(pathlib.Path(path).resolve())).as_posix()  # from where it's typed
+    try:
+        return pathlib.Path(os.path.relpath(pathlib.Path(path).resolve())).as_posix()  # from where it's typed
+    except ValueError:  # another drive (Windows)
+        return str(path)
 
 
 def imported_sections(doc):
@@ -6627,7 +6645,7 @@ def imported_sections(doc):
     'palette pal.px line 24: unknown section @varient (did you mean @variant? as written, it does nothing)'. A palette
     file's own sections that are near nothing (a game's) are left to check on that file."""
     return [f"palette {shown_from(doc, p)} line {n}: unknown section {w} (did you mean {' or '.join(near)}? as "
-            "written, it does nothing)" for p, n, t in dict.fromkeys(doc.imported_sections)
+            "written, it does nothing)" for p, n, t, _ in doc.imported_sections
             if (near := near_sections(w := t.split()[0]))]
 
 
@@ -8768,11 +8786,16 @@ def warn_half(d, name):
     for n, ks in half_variants(d, name):
         WARNED.add(key)
         print(f"WARNING: {d.path}: {said_half(d, n, ks)}")
-    lost = typod_variants(d, name, named=True)
-    if lost and ("typo",) + key not in WARNED:  # a night that renders, but without the lines a typo'd @varient night
-        WARNED.add(("typo",) + key)              # held: they draw in their base colors
-        print(f"WARNING: {d.path}: {name} leaves out the colors under "
-              + "; ".join(f"{t} ({shown_from(d, p)} line {n})" for p, n, t in lost)
+    got = set(d.variants.get(name, {})) | set(d.shared_variants.get(name, {}))
+    lost = [(p, n, t, [k for k in ks if k not in got]) for p, n, t, ks in typod_variants(d, name, named=True)]
+    lost = [x for x in lost if x[3]]  # keys a typo'd @varient night held that the night drawn doesn't set
+    if lost and ("typo",) + key not in WARNED:
+        WARNED.add(("typo",) + key)
+        ks = list(dict.fromkeys(k for x in lost for k in x[3]))
+        one = len(ks) == 1
+        print(f"WARNING: {d.path}: {name} leaves {' '.join(ks)} at {'its base color' if one else 'their base colors'}: "
+              f"{'its' if one else 'their'} {name} {'color is' if one else 'colors are'} under " + "; ".join(f"{t} ({shown_from(d, p)} line {n})"
+                                                                       for p, n, t, _ in lost)
               + ", which pxart doesn't read (did you mean @variant?)")
 
 

@@ -93,8 +93,8 @@ def test_a_night_of_its_own_beside_a_typod_import_warns_when_drawn(tmp_path, cap
                 ["sheet", "hero.px", "--variant", "night", "-o", "s.png"]):
         code, out = run(capsys, *cmd)
         assert code == 0
-        assert out.count("WARNING: hero.px: night leaves out the colors under @varient night (pal.px line 5), which "
-                         "pxart doesn't read (did you mean @variant?)") == 1
+        assert out.count("WARNING: hero.px: night leaves w at its base color: its night color is under @varient "
+                         "night (pal.px line 5), which pxart doesn't read (did you mean @variant?)") == 1
 
 
 def test_an_unrelated_variant_name_gets_no_typo_hint(tmp_path, capsys, monkeypatch):
@@ -112,3 +112,41 @@ def test_the_palette_file_is_named_from_where_the_command_is_typed(tmp_path, cap
     monkeypatch.chdir(tmp_path)
     code, out = run(capsys, "check", "art/hero.px")
     assert "art/hero.px: palette art/pal.px line 5: unknown section @varient" in out
+
+
+def test_a_palette_file_reached_twice_is_noted_once(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    files(tmp_path)
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "a.px").write_text("@palette ../pal.px\n")
+    (tmp_path / "b.px").write_text("@palette pal.px\n")
+    (tmp_path / "dia.px").write_text("@palette sub/a.px\n@palette b.px\n@frame idle\nkw\n")
+    code, out = run(capsys, "check", "dia.px")
+    assert out.count("palette pal.px line 5: unknown section @varient") == 1
+    code, out = run(capsys, "render", "dia.px", "--variant", "night", "-o", "x.png")
+    assert out.count("pal.px line 5 has @varient night") == 1
+
+
+def test_a_maps_missing_variant_names_the_typo(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    files(tmp_path)
+    (tmp_path / "m.map").write_text("H hero.px\nG hero.px:idle\n\nHG\n")
+    code, out = run(capsys, "scene", "--map", "m.map", "--variant", "night", "-o", "s.png")
+    assert code == 1 and "no legend file has @variant 'night'" in out
+    assert out.count("; pal.px line 5 has @varient night, which pxart doesn't read (did you mean @variant?)") == 1
+
+
+def test_no_warning_when_the_typod_lines_are_all_set_or_empty(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for pal in ("pxart 1\nk #222034\nw #eeeeee\n@varient night\n", PAL):
+        files(tmp_path, pal=pal, hero=HERO.replace("@frame idle", "@variant night\nw #101010\n@frame idle"))
+        code, out = run(capsys, "render", "hero.px", "--variant", "night", "-o", "x.png")
+        assert code == 0 and "WARNING" not in out
+
+
+def test_the_warning_is_once_for_many_frames(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    files(tmp_path, hero="pxart 1\n@palette pal.px\nf #ffcc00\n@variant night\nf #ffdd44\n"
+          + "".join(f"@frame walk/{i}\nkwf\n" for i in range(3)))
+    code, out = run(capsys, "sheet", "hero.px", "--variant", "night", "-o", "s.png")
+    assert code == 0 and out.count("WARNING") == 1
