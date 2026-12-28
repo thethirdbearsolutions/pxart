@@ -23926,8 +23926,9 @@ def test_help_all_does_not_grow(capsys):
     # 78324 with compose's rule that an existing OUT gains its layers' ramps (PX-85), in a clause.
     # 78649 with recolor --circle and --dither (PX-51), a dithered lit zone in one call, in four lines.
     # 78675 with check --strict's failed file reading FAIL on its own line, not ok (PX-91), in a clause.
+    # 78686 with EDITING's limits saying a rewrite leaves an unknown @section where it was (PX-96), in a clause.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78675
+    assert len(capsys.readouterr().out.encode()) <= 78686
 
 
 def test_help_says_each_shared_rule_once():

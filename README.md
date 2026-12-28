@@ -184,7 +184,7 @@ A command that fails prints no notes or WARNINGs: they describe the write it was
 make, and nothing was written. A command that writes into a directory that doesn't exist makes it and
 says so: `created out/`.
 
-Unknown `@sections` are kept as-is, and `check` notes each at its line (naming the section it may be a typo for, `@anmi` for `@anim`), or rejects it with `--strict`.
+Unknown `@sections` are kept as-is, where they are: a command that rewrites the file keeps each one, with the lines under it, below the frame it followed (wherever that frame moves), or else above the `@` line that followed it; one that ends the file stays last. `check` notes each at its line (naming the section it may be a typo for, `@anmi` for `@anim`), or rejects it with `--strict`.
 
 ## Commands
 
