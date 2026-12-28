@@ -17,8 +17,8 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 ### Fixed
 
 - **Commands that rewrite a file, such as `anim-set`, `frames --rm` and `palette --add`, now leave a section pxart
-  doesn't read (a game's own `@hitbox`, a misspelt `@frames`) where you wrote it, with the lines under it.** Before,
-  they moved it to the end of the file, so fixing a misspelt frame afterwards put it last in the animation (PX-96).
+  doesn't read (a game's own `@hitbox`, a misspelt `@frames`) where you wrote it.** Before, they moved it to the end
+  of the file, so fixing a misspelt frame afterwards put it last in the animation (PX-96).
 
 ## 2026-12-27
 

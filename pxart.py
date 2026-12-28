@@ -1721,24 +1721,36 @@ class Doc:
 
     def lines(self):
         """(anchor, default blank lines above, line) in the order text() writes them. An unknown @section, with the
-        lines under it, goes back where the file had it: just above the @ line that followed it there (one the
-        rewrite keeps, the next in the file's order), so a section between frames stays between them. One that had
-        none after it, or whose later @ lines are all gone, goes last."""
+        lines under it, goes back where the file had it: below the frame it followed, wherever that frame goes, or
+        else just above the @ line that followed it there (one the rewrite keeps, the next in the file's order). One
+        that ended the file, or whose later @ lines are all gone, goes last."""
         known = list(self._known_lines())
         if not self.extensions:
             yield from known
             return
-        place = {}  # anchor -> [the ext lines written above it]
+        place, after = {}, {}  # anchor -> [the ext lines written above it]; frame id -> [those written below it]
         heads = [(self.at[a], a) for a, _, _ in known if a[0] in SECTION_ANCHORS and a in self.at
                  and not (a[0] == "frame" and self.implicit)]
+        ids = {f.id for f in self.frames if not self.implicit}
         for i, e in enumerate(self.extensions):
-            n = self.at.get(("ext", i))
+            n, item = self.at.get(("ext", i)), (("ext", i), int(i == 0), e)
             nxt = min(((m, a) for m, a in heads if n is not None and m > n), default=None, key=lambda h: h[0])
-            place.setdefault(nxt and nxt[1], []).append((("ext", i), int(i == 0), e))
-        for item in known:
+            prev = max(((m, a) for a, m in self.at.items() if a[0] != "ext" and n is not None and m < n),
+                       default=None, key=lambda h: h[0])  # the line above it, sections aside: when that is a frame's,
+            if nxt and prev and prev[1][0] in ("frame", "row") and prev[1][1] in ids:  # it stays below that frame
+                after.setdefault(prev[1][1], []).append(item)  # wherever the frame goes (frames --move); one that
+                continue                                       # ended the file still does
+            place.setdefault(nxt and nxt[1], []).append(item)
+        last = {}  # frame id -> its last line in `known`
+        for k, (a, _, _) in enumerate(known):
+            if a[0] in ("frame", "row"):
+                last[a[1]] = k
+        ends = {k: after.pop(fid) for fid, k in last.items() if fid in after}
+        for k, item in enumerate(known):
             yield from place.pop(item[0], [])
             yield item
-        yield from place.pop(None, [])
+            yield from ends.get(k, [])
+        yield from place.pop(None, []) + [x for xs in after.values() for x in xs]
 
     def _known_lines(self):
         """lines() without the unknown @sections."""

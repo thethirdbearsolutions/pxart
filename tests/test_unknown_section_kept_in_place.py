@@ -95,3 +95,19 @@ def test_a_section_between_variants_and_frames_reparses_the_same(tmp_path):
     assert doc.extensions == ["@meta", "author x"] and doc.variants["night"]
     out = p.read_text()
     assert out.index("@meta") < out.index("@frame a") and out.index("q #ff0000") < out.index("@variant night")
+
+
+def test_a_section_below_a_frame_moves_with_it(tmp_path):
+    p = slime(tmp_path)
+    run("frames", p, "--move", "walk/2", "--before", "walk/0")
+    p.write_text(p.read_text().replace("@frames walk/1", "@frame walk/1"))
+    assert [f.id for f in pxart.parse(str(p)).frames] == ["walk/2", "walk/0", "walk/1"]
+    lines = p.read_text().splitlines()
+    assert lines[lines.index("@hitbox 2 6 12 10") + 1] == "@frame walk/0"  # above the frame it was above
+
+
+def test_a_game_section_between_frames_stays_below_the_frame_above(tmp_path):
+    text = "pxart 1\nk #000000\n@frame a\nk\n@hitbox 0 0 1 1\n@frame b\nk\n@frame c\nk\n"
+    p = slime(tmp_path, text)
+    run("frames", p, "--move", "b", "--after", "c")
+    assert p.read_text() == "pxart 1\nk #000000\n@frame a\nk\n@hitbox 0 0 1 1\n@frame c\nk\n@frame b\nk\n"
