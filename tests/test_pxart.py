@@ -23926,9 +23926,10 @@ def test_help_all_does_not_grow(capsys):
     # 78324 with compose's rule that an existing OUT gains its layers' ramps (PX-85), in a clause.
     # 78649 with recolor --circle and --dither (PX-51), a dithered lit zone in one call, in four lines.
     # 78675 with check --strict's failed file reading FAIL on its own line, not ok (PX-91), in a clause.
-    # 78738 with CHECKING saying a palette file's typo'd @section is noted on its sprites (PX-97), in a line.
+    # 78686 with EDITING's limits saying a rewrite leaves an unknown @section where it was (PX-96), in a clause.
+    # 78753 with CHECKING saying a palette file's typo'd @section is noted on its sprites (PX-97), in a line.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78738
+    assert len(capsys.readouterr().out.encode()) <= 78753
 
 
 def test_help_says_each_shared_rule_once():
