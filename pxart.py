@@ -399,9 +399,10 @@ EDITING (writes .px; -o defaults to editing the input in place)
   --dry-run (any edit) prints its diff and writes nothing. There's no undo: use git.
   Coordinates (x,y, --region, --at) need FILE:SEL on a file of several frames, saying which
   ('FILE:*': all).
-  Limits: sections are written in a fixed order (palette, @variant, @anim/@still, frames,
-  unknown @sections), so an @anim written between frames moves up; a comment inside the
-  file stays with the line below it and goes when that line goes (a removed frame, cut rows).
+  Limits: sections are written in a fixed order (palette, @variant, @anim/@still, frames),
+  so an @anim written between frames moves up (an unknown @section stays put); a comment
+  inside the file stays with the line below it and goes when that line goes (a removed frame,
+  cut rows).
   flip FILE [-o OUT] [--v]          mirror selected frames left-right (--v: top-bottom)
       'flip hero.px:walk/left -o hero.px:walk/right' flips a copy (--replace: over its frames).
   shift FILE [-o OUT] --dx N --dy N [--region x,y,w,h] [--wrap] [--fill KEY]
@@ -1528,6 +1529,10 @@ class Frame:
         return self.id.rsplit("/", 1)[0] if self.id and "/" in self.id else ""
 
 
+
+# The anchors of @ lines: an unknown section's lines run until one of these, so it goes back above one (Doc.lines).
+SECTION_ANCHORS = ("palref", "ramp", "variant", "anim", "still", "frame")
+
 class Doc:
     def __init__(self, path=None):
         self.path = pathlib.Path(path) if path else None
@@ -1715,7 +1720,28 @@ class Doc:
         self.palette[key] = color
 
     def lines(self):
-        """(anchor, default blank lines above, line) in the order text() writes them."""
+        """(anchor, default blank lines above, line) in the order text() writes them. An unknown @section, with the
+        lines under it, goes back where the file had it: just above the @ line that followed it there (one the
+        rewrite keeps, the next in the file's order), so a section between frames stays between them. One that had
+        none after it, or whose later @ lines are all gone, goes last."""
+        known = list(self._known_lines())
+        if not self.extensions:
+            yield from known
+            return
+        place = {}  # anchor -> [the ext lines written above it]
+        heads = [(self.at[a], a) for a, _, _ in known if a[0] in SECTION_ANCHORS and a in self.at
+                 and not (a[0] == "frame" and self.implicit)]
+        for i, e in enumerate(self.extensions):
+            n = self.at.get(("ext", i))
+            nxt = min(((m, a) for m, a in heads if n is not None and m > n), default=None, key=lambda h: h[0])
+            place.setdefault(nxt and nxt[1], []).append((("ext", i), int(i == 0), e))
+        for item in known:
+            yield from place.pop(item[0], [])
+            yield item
+        yield from place.pop(None, [])
+
+    def _known_lines(self):
+        """lines() without the unknown @sections."""
         if self.version is not None:
             yield "version", 0, f"pxart {self.version}"
         for r in self.palette_refs:
@@ -1750,8 +1776,6 @@ class Doc:
                     + (f" pivot={fmt_setting(f.pivot)}" if f.pivot else "")
             for j, row in enumerate(f.grid):
                 yield ("row", f.id, j), int(self.implicit and j == 0), row
-        for i, e in enumerate(self.extensions):
-            yield ("ext", i), int(i == 0), e
 
     def moved_groups(self):
         """The @anim and @still lines text() writes somewhere else than the file had them: text() writes them as one
