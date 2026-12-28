@@ -1,5 +1,6 @@
-"""A command that rewrites a file keeps each unknown @section, and the lines under it, where the file had it: above
-the @ line that followed it, rather than at the end of the file (PX-96)."""
+"""A command that rewrites a file keeps each unknown @section, and the lines under it, where the file had it, rather
+than at the end of the file: below the frame it followed (wherever that frame moves), else above the @ line that
+followed it; one that ended the file stays last (PX-96)."""
 import pathlib
 import sys
 
@@ -111,3 +112,28 @@ def test_a_game_section_between_frames_stays_below_the_frame_above(tmp_path):
     p = slime(tmp_path, text)
     run("frames", p, "--move", "b", "--after", "c")
     assert p.read_text() == "pxart 1\nk #000000\n@frame a\nk\n@hitbox 0 0 1 1\n@frame c\nk\n@frame b\nk\n"
+
+
+def test_a_round_trip_through_three_rewrites(tmp_path):
+    p = slime(tmp_path)
+    run("anim-set", f"{p}:walk", "ms=120")
+    run("palette", p, "--add", "y=#fee761")
+    run("frames", p, "--rm", "walk/2")
+    assert p.read_text() == SLIME.replace("g #6abe30\n\n", "g #6abe30\ny #fee761\n\n@anim walk ms=120\n\n", 1) \
+        .replace("@frame walk/2\nkkkk\nkggk\n", "")
+
+
+def test_crlf_is_kept_byte_for_byte(tmp_path):
+    p = tmp_path / "slime.px"
+    p.write_bytes(SLIME.replace("\n", "\r\n").encode())
+    run("frames", p, "--rm", "walk/2")
+    assert p.read_bytes() == SLIME.replace("@frame walk/2\nkkkk\nkggk\n", "").replace("\n", "\r\n").encode()
+
+
+def test_an_anim_line_above_a_section_doesnt_take_it_up(tmp_path):
+    text = ("pxart 1\nk #000000\n@frame w/0\nk\n@anim w ms=100\n@frames w/1\nk\n@anim v ms=50\n@frame w/2\nk\n"
+            "@frame v/0\nk\n")
+    p = slime(tmp_path, text)
+    run("palette", p, "--add", "y=#ffffff")
+    p.write_text(p.read_text().replace("@frames w/1", "@frame w/1"))
+    assert [f.id for f in pxart.parse(str(p)).frames] == ["w/0", "w/1", "w/2", "v/0"]

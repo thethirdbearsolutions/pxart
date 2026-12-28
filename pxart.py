@@ -1735,8 +1735,9 @@ class Doc:
         for i, e in enumerate(self.extensions):
             n, item = self.at.get(("ext", i)), (("ext", i), int(i == 0), e)
             nxt = min(((m, a) for m, a in heads if n is not None and m > n), default=None, key=lambda h: h[0])
-            prev = max(((m, a) for a, m in self.at.items() if a[0] != "ext" and n is not None and m < n),
-                       default=None, key=lambda h: h[0])  # the line above it, sections aside: when that is a frame's,
+            prev = max(((m, a) for a, m in self.at.items() if a[0] not in ("ext", "anim", "still") and n is not None
+                        and m < n), default=None, key=lambda h: h[0])  # the line above it, sections and the
+            #  @anim/@still lines that move up aside: when that is a frame's,
             if nxt and prev and prev[1][0] in ("frame", "row") and prev[1][1] in ids:  # it stays below that frame
                 after.setdefault(prev[1][1], []).append(item)  # wherever the frame goes (frames --move); one that
                 continue                                       # ended the file still does
