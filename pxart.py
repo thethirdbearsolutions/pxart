@@ -6596,24 +6596,30 @@ def unknown_sections(doc):
 
 
 def typod_variant(doc, variant):
-    """For an unknown --variant: where the file or a palette file it imports has a near miss for @variant (a
-    @varient night pxart doesn't read), '; pal.px line 24 has @varient night, which pxart doesn't read (did you mean
-    @variant?)'. Those naming `variant` if any do, else every one; '' if none."""
-    near = [(doc.path, doc.at.get(("ext", i)), t) for i, t in enumerate(doc.extensions)] + doc.imported_sections
-    near = [(p, n, t) for p, n, t in near if t.strip() and is_section_word(t.split()[0])
-            and "@variant" in near_sections(t.split()[0])]
-    near = [x for x in near if x[2].split()[1:2] == [variant]] or near
+    """typod_variants as the unknown --variant error's tail: '; pal.px line 24 has @varient night, which ...'."""
     return "".join(f"; {shown_from(doc, p)} line {n} has {t}, which pxart doesn't read (did you mean @variant?)"
-                   for p, n, t in near)
+                   for p, n, t in typod_variants(doc, variant))
+
+
+def typod_variants(doc, variant, named=False):
+    """For an unknown --variant: where the file or a palette file it imports has a near miss for @variant (a
+    @varient night pxart doesn't read), as (path, line, text). Those naming `variant`, or a name near it (@varient nite for night); with `named`, only those naming
+    it exactly (a night that renders without them)."""
+    near = [(doc.path, doc.at.get(("ext", i)), t) for i, t in enumerate(doc.extensions)] + doc.imported_sections
+    near = [(p, n, t) for p, n, t in dict.fromkeys(near) if t.strip() and is_section_word(t.split()[0])
+            and "@variant" in near_sections(t.split()[0])]
+    near = [x for x in near if x[2].split()[1:2] == [variant]] or ([] if named else [
+        x for x in near if difflib.get_close_matches(variant, x[2].split()[1:2], cutoff=0.6)])
+    return near
 
 
 def shown_from(doc, path):
-    """path as said in a note on doc: relative to doc's folder, as its @palette line names it."""
+    """path as said in a note on doc: from the current folder, as doc's own path is printed."""
     if path is None or doc.path is None:
         return str(path or doc.path or "the file")
     if pathlib.Path(path).resolve() == doc.path.resolve():
         return "this file"
-    return pathlib.Path(os.path.relpath(pathlib.Path(path).resolve(), doc.path.resolve().parent)).as_posix()
+    return pathlib.Path(os.path.relpath(pathlib.Path(path).resolve())).as_posix()  # from where it's typed
 
 
 def imported_sections(doc):
@@ -8762,6 +8768,12 @@ def warn_half(d, name):
     for n, ks in half_variants(d, name):
         WARNED.add(key)
         print(f"WARNING: {d.path}: {said_half(d, n, ks)}")
+    lost = typod_variants(d, name, named=True)
+    if lost and ("typo",) + key not in WARNED:  # a night that renders, but without the lines a typo'd @varient night
+        WARNED.add(("typo",) + key)              # held: they draw in their base colors
+        print(f"WARNING: {d.path}: {name} leaves out the colors under "
+              + "; ".join(f"{t} ({shown_from(d, p)} line {n})" for p, n, t in lost)
+              + ", which pxart doesn't read (did you mean @variant?)")
 
 
 def layer_variants(d, vmap):

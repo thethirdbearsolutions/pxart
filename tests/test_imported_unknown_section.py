@@ -83,3 +83,32 @@ def test_a_variant_that_exists_beside_the_typo_renders(tmp_path, capsys, monkeyp
     assert code == 0
     code, out = run(capsys, "render", "hero.px", "--variant", "night", "-o", "x.png")
     assert code == 1 and "(have: dusk); pal.px line 5 has @varient night" in out
+
+
+def test_a_night_of_its_own_beside_a_typod_import_warns_when_drawn(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    files(tmp_path, hero=HERO.replace("@frame idle", "f #ffcc00\n@variant night\nf #ffdd44\n@frame idle")
+          .replace("kwk", "kwf"))
+    for cmd in (["render", "hero.px", "--variant", "night", "-o", "x.png"],
+                ["sheet", "hero.px", "--variant", "night", "-o", "s.png"]):
+        code, out = run(capsys, *cmd)
+        assert code == 0
+        assert out.count("WARNING: hero.px: night leaves out the colors under @varient night (pal.px line 5), which "
+                         "pxart doesn't read (did you mean @variant?)") == 1
+
+
+def test_an_unrelated_variant_name_gets_no_typo_hint(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    files(tmp_path)
+    code, out = run(capsys, "render", "hero.px", "--variant", "dawn", "-o", "x.png")
+    assert code == 1 and out.rstrip().endswith("(have: none)")
+    code, out = run(capsys, "render", "hero.px", "--variant", "nite", "-o", "x.png")
+    assert code == 1 and "pal.px line 5 has @varient night" in out
+
+
+def test_the_palette_file_is_named_from_where_the_command_is_typed(tmp_path, capsys, monkeypatch):
+    (tmp_path / "art").mkdir()
+    files(tmp_path / "art")
+    monkeypatch.chdir(tmp_path)
+    code, out = run(capsys, "check", "art/hero.px")
+    assert "art/hero.px: palette art/pal.px line 5: unknown section @varient" in out

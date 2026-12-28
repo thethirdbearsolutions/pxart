@@ -17,8 +17,8 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 ### Fixed
 
 - **`check` on a sprite now warns about a misspelt section in a palette file it imports, such as `@varient night`,
-  naming that file and line.** And when `render` or `sheet` can't find the `--variant` you asked for, the error points
-  at that misspelt line (PX-97).
+  naming that file and line.** When `render` or `sheet` can't find the `--variant` you asked for, the error points at
+  that line; when the sprite's own night hides the loss, they warn (PX-97).
 
 ## 2026-12-27
 
