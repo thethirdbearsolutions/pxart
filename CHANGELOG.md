@@ -16,9 +16,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`check` on a sprite now notes a misspelt section in a palette file it imports, such as `@varient night`,
-  naming that file and line.** When `render` or `sheet` can't find the `--variant` you asked for, the error points at
-  that line; when the sprite's own night hides the loss, they warn (PX-97).
+- **`check` on a sprite now notes a misspelt section like `@varient night` in a palette file it imports,
+  with its file and line.** `render`, `sheet` and `anim --variant night` point at it: in the error when night
+  is missing, or in a warning naming the keys left in day colours when the sprite has a night of its own (PX-97).
 
 - **Commands that rewrite a file, such as `anim-set`, `frames --rm` and `palette --add`, now leave a section pxart
   doesn't read (a game's own `@hitbox`, a misspelt `@frames`) where you wrote it.** Before, they moved it to the end
