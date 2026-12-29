@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-29
+
+### Fixed
+
+- **`render`, `anim`, `flip` and other commands now warn, and still finish, when a file has a misspelt section
+  such as `@frames` for `@frame`, naming its line.** Before, that frame silently went missing. When a frame you
+  name is missing, or its pixel rows went under a section pxart doesn't read, the error names that line too (PX-98).
+
 ## 2026-12-28
 
 ### Fixed
