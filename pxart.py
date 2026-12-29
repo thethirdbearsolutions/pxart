@@ -1631,9 +1631,12 @@ class Doc:
         got = self.all_ramps()
         if name not in got:
             have = list(got)
+            typod = "".join(f"; line {n} has {t!r}, which pxart doesn't read (did you mean @ramp?)"
+                            for n, t, _, _ in near_miss_sections(self) if "@ramp" in near_sections(t.split()[0])
+                            and t.split()[1:2] == [name])
             fail("E_SELECT", f"{what}: no @ramp {name!r} in {self.path}"
-                 + (f" (it has: {', '.join(have)})" + guess(name, have) if have else
-                    f"; a palette line '@ramp {name} a b c' names one, dark to light"), path=self.path)
+                 + (f" (it has: {', '.join(have)})" + (typod or guess(name, have)) if have else
+                    typod or f"; a palette line '@ramp {name} a b c' names one, dark to light"), path=self.path)
         return list(got[name])
 
     def select(self, sel):
@@ -1653,12 +1656,12 @@ class Doc:
             got = [f for f in self.frames if (f.id or "").startswith(sel)]
             if not got:
                 fail("E_SELECT", f"no group {sel[:-1]!r} ({sel!r} picks a group's frames); {self.listing()}"
-                     + guess(sel[:-1], self.paths()) + typod_frame(self, sel), path=self.path)
+                     + (typod_frame(self, sel) or guess(sel[:-1], self.paths())), path=self.path)
             return got
         got = [f for f in self.frames if f.id == sel or (f.id or "").startswith(sel + "/")]
         if not got:
-            fail("E_SELECT", f"no frame or group {sel!r}; {self.listing()}" + guess(sel, self.paths())
-                 + typod_frame(self, sel), path=self.path)
+            fail("E_SELECT", f"no frame or group {sel!r}; {self.listing()}"
+                 + (typod_frame(self, sel) or guess(sel, self.paths())), path=self.path)
         return got
 
     def listing(self):
@@ -2182,7 +2185,14 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
             f"reads, so the rows under it are skipped with it" for n, t in took))
     for f in doc.frames:
         if not f.grid:
-            err("E_EMPTY_FRAME", "frame has no rows", f.line, frame=f.id)
+            nxt = min((g.line for g in doc.frames if g.line and f.line and g.line > f.line), default=None)
+            took = [(doc.at.get(("ext", i)), t.split()[0]) for i, t in enumerate(doc.extensions)
+                    if t.startswith("@") and f.line and (doc.at.get(("ext", i)) or 0) > f.line
+                    and (nxt is None or doc.at.get(("ext", i)) < nxt)][:1]
+            err("E_EMPTY_FRAME", "frame has no rows" + "".join(
+                f"; line {n}'s {w} isn't a section pxart reads, so the rows under it are its own"
+                + (f" (did you mean {' or '.join(near_sections(w))}?)" if near_sections(w) else
+                   ": move it below the frame's rows") for n, w in took), f.line, frame=f.id)
             continue
         widths = [len(r) for r in f.grid]
         expect = max(set(widths), key=lambda w: (widths.count(w), w == widths[0]))
@@ -2214,6 +2224,16 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
 SECTION_WARN = {"on": False}  # main turns it on for every command but check, whose notes say it already
 
 
+def parse_quiet(*args, **kw):
+    """parse, with no near-miss section WARNING (warn_sections): for the files a command looks through on the way (the
+    sprites under a folder that may import a palette), not the ones it reads or writes."""
+    was, SECTION_WARN["on"] = SECTION_WARN["on"], False
+    try:
+        return parse(*args, **kw)
+    finally:
+        SECTION_WARN["on"] = was
+
+
 def near_miss_sections(doc):
     """(line, text, lines under it, grid rows among them) for each section line of doc's own that pxart doesn't read
     and that is a near miss for one it does (@frames for @frame, @varient for @variant): a typo whose lines are
@@ -2242,9 +2262,9 @@ def warn_sections(doc):
             continue
         WARNED.add(("section", where, n))
         near = " or ".join(near_sections(t.split()[0]))
-        lines = f" and the {under} line{'s' if under != 1 else ''} under it" if under else ""
-        print(f"WARNING: {doc.path}: line {n}: {t} isn't a section pxart reads (did you mean {near}?), so pxart "
-              f"skips it{lines}")
+        lines = f" or the {under} line{'s' if under != 1 else ''} under it" if under else ""
+        print(f"WARNING: {doc.path}: line {n}: {t} isn't a section pxart reads (did you mean {near}?), so this "
+              f"command neither reads nor changes it{lines}: fix its name first")
 
 
 def typod_frame(doc, sel):
@@ -6098,9 +6118,24 @@ def file_pairs(a):
     if len(ia) == len(ib):  # copies under other ids (frames --copy-to --prefix wick/): in order
         return [(f"{x.label} vs {y.label}", x, y) for x, y in zip(ia, ib)]
     only = [f"{what} has {listed(sorted(set(x) - set(y)), 5)} and {other} hasn't"
-            for what, other, x, y in (("A", "B", la, lb), ("B", "A", lb, la)) if set(x) - set(y)]
+            + said_typod(arg, sorted(set(x) - set(y)))
+            for what, other, x, y, arg in (("A", "B", la, lb, a.b), ("B", "A", lb, la, a.a)) if set(x) - set(y)]
     fail("E_SELECT", f"A is {len(ia)} frame(s) and B {len(ib)}, paired by id: " + "; ".join(only)
          + "; pick frames with FILE:SEL")
+
+
+def said_typod(arg, ids):
+    """For diff's unpaired ids: where the other side's .px file (arg) has them under a near-miss '@frames ID' line, as
+    typod_frame says it ('' for a PNG, a file that won't read, or none)."""
+    path = split_sel(split_variant(arg)[0])[0]
+    if not str(path).endswith(".px"):
+        return ""
+    try:
+        doc = parse_quiet(path, allow_empty=True)
+    except (OSError, PxError):
+        return ""
+    return "".join(typod_frame(doc, i).replace("; line", f" ({path} line", 1) + ")" for i in ids
+                   if typod_frame(doc, i))
 
 
 def dir_pngs(d, a):
@@ -6445,8 +6480,9 @@ def renamed_id(fid, renames, group=False):
     return fid
 
 
-def check_renames(renames, ids, where):
-    """--rename's pairs against the frame ids they rename: each OLD names some of them, each new id is a valid one."""
+def check_renames(renames, ids, where, doc=None):
+    """--rename's pairs against the frame ids they rename: each OLD names some of them, each new id is a valid one.
+    `doc`: the file they're in, for a near-miss '@frames OLD' line (typod_frame) to point at."""
     for old, new in renames:
         if "//" in old or "//" in new or old == "/" or new == "/":
             fail("E_BAD_ID", f"--rename {old} {new}: a group ends in one '/' (--rename walk/ run/)")
@@ -6455,8 +6491,9 @@ def check_renames(renames, ids, where):
                  f"{old}/ alone, --rename {old} {new[:-1]} the frame {old} and its group both")
         if not any((i == old and not old.endswith("/")) or i.startswith(old.rstrip("/") + "/") for i in ids):
             fail("E_SELECT", f"--rename {old} {new}: no frame {old.rstrip('/')!r} or {old.rstrip('/')}/... in {where}; frames: "
-                 f"{', '.join(ids) or 'none'}" + guess(old, [i.rsplit("/", n)[0] for i in ids
-                                                              for n in range(i.count("/") + 1)]))
+                 f"{', '.join(ids) or 'none'}" + ((doc is not None and typod_frame(doc, old))
+                                                     or guess(old, [i.rsplit("/", n)[0] for i in ids
+                                                                    for n in range(i.count("/") + 1)])))
     bad = [renamed_id(i, renames) for i in ids if not ID_RE.match(renamed_id(i, renames))]
     if bad:
         fail("E_BAD_ID", f"--rename gives bad frame ids: {', '.join(map(repr, bad))} (ids are paths of letters, "
@@ -6477,7 +6514,7 @@ def rename_frames(doc, renames):
                  f"name it in the file first (an '@frame ID' line above the grid)")
         doc.promote()  # the unnamed grid, by the name it goes by: '@frame <stem>', then renamed
         ids = [doc.stem]
-    check_renames(renames, ids, doc.path)
+    check_renames(renames, ids, doc.path, doc)
     moving = {i for i in ids if renamed_id(i, renames) != i}
     new_ids = [renamed_id(i, renames) for i in ids]
     taken = [n for i, n in zip(ids, new_ids) if i in moving and (n in set(ids) - moving or new_ids.count(n) > 1)]
@@ -6794,7 +6831,7 @@ def frames_edit(a, doc, sel, picked):
                  f"the selector: frames {doc.path}:{fid} --rm")
         if not f:
             fail("E_SELECT", f"--rm {fid!r}: no such frame; frames: {', '.join(doc.label(g) for g in doc.frames)}"
-                 + guess(fid, [g.id for g in doc.frames]) + typod_frame(doc, fid))
+                 + (typod_frame(doc, fid) or guess(fid, [g.id for g in doc.frames])))
         doc.frames.remove(f)
     if a.rm:
         did.append("removed " + ", ".join(a.rm))
@@ -9985,7 +10022,7 @@ def cmd_dup(a):
         return
     if not src:
         fail("E_SELECT", f"dup needs FILE:frame-id of an existing frame, or FILE:GROUP; {doc.listing()}"
-             + (guess(sel, doc.paths()) if sel else "") + typod_frame(doc, sel))
+             + (typod_frame(doc, sel) or (guess(sel, doc.paths()) if sel else "")))
     if not ID_RE.match(a.new):
         fail("E_BAD_ID", f"can't use {a.new!r} as the new frame id")
     old = doc.get(a.new)
@@ -10052,8 +10089,8 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False, 
         anchor = doc.get(after)
         if not anchor or anchor in old:
             fail("E_SELECT", f"--after {after!r}: no such frame" + (f" once --replace removes {new}" if anchor else
-                                                                  guess(after, [f.id for f in doc.frames]))
-                 + ("" if anchor else typod_frame(doc, after)))
+                                                                  typod_frame(doc, after)
+                                                                  or guess(after, [f.id for f in doc.frames])))
     said, stilled, copies = [], [], []
     lines, had = {x for x, _, _ in doc.lines()}, set(doc.anims) | set(doc.stills)
     at = doc.frames.index(old[0]) if old else None  # the copies take the replaced frames' place
@@ -10597,7 +10634,7 @@ def palette_users(doc, within):
         if pathlib.Path(p).resolve() == target:
             continue
         try:
-            d = parse(p, allow_empty=True)
+            d = parse_quiet(p, allow_empty=True)
         except (OSError, PxError):
             continue
         if target in import_chain(d):
@@ -11642,7 +11679,7 @@ def importer_uses(doc, keys, dirs):
                 continue
             seen.add(real)
             try:
-                d = parse(p, allow_empty=True) if _has_grid(p) else parse(p, palette_only=True)
+                d = parse_quiet(p, allow_empty=True) if _has_grid(p) else parse_quiet(p, palette_only=True)
             except (OSError, PxError):
                 continue
             if target not in import_chain(d):
@@ -11716,7 +11753,7 @@ def key_users(owner, keys, where, skip):
         if pathlib.Path(p).resolve() in gone:
             continue
         try:
-            d = parse(p, allow_empty=True) if _has_grid(p) else parse(p, palette_only=True)
+            d = parse_quiet(p, allow_empty=True) if _has_grid(p) else parse_quiet(p, palette_only=True)
         except (OSError, PxError):
             continue
         if target not in import_chain(d):

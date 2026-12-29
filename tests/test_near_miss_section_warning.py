@@ -31,8 +31,8 @@ oeoo
 oooc
 o..o
 """
-SAID = ("hero.px: line 15: @frames walk/right/2 isn't a section pxart reads (did you mean @frame?), so pxart skips it "
-        "and the 3 lines under it")
+SAID = ("hero.px: line 15: @frames walk/right/2 isn't a section pxart reads (did you mean @frame?), so this command "
+        "neither reads nor changes it or the 3 lines under it: fix its name first")
 TAIL = "line 15 has '@frames walk/right/2', which pxart doesn't read (did you mean @frame?)"
 
 LAMP = "pxart 1\n. transparent\no #222222\ny #ffee88\n@varient night\ny #ffcc44\no #111111\n.oo.\noyyo\n.oo.\n"
@@ -124,5 +124,39 @@ def test_a_palette_file_read_directly_warns(tmp_path, capsys, monkeypatch):
     (tmp_path / "pal.px").write_text("pxart 1\na #ff0000\n@ramps fire a\n")
     code, out = run(capsys, "palette", "pal.px", "--add", "b=#00ff00", "--dry-run")
     assert code == 0, out
-    assert ("WARNING: pal.px: line 3: @ramps fire a isn't a section pxart reads (did you mean @ramp?), so pxart "
-            "skips it") in out
+    assert ("WARNING: pal.px: line 3: @ramps fire a isn't a section pxart reads (did you mean @ramp?), so this "
+            "command neither reads nor changes it: fix its name first") in out
+
+
+def test_the_line_comes_before_a_guess_at_another_frame(tmp_path, capsys, monkeypatch):
+    hero(tmp_path, monkeypatch)
+    code, out = run(capsys, "frames", "hero.px", "--rm", "walk/right/2")
+    assert code == 1 and TAIL in out and "did you mean 'walk/right/3'" not in out
+
+
+def test_rename_diff_and_ramp_errors_name_the_line(tmp_path, capsys, monkeypatch):
+    hero(tmp_path, monkeypatch)
+    code, out = run(capsys, "frames", "hero.px", "--rename", "walk/right/2", "walk/right/9")
+    assert code == 1 and TAIL in out
+    (tmp_path / "good.px").write_text(HERO.replace("@frames", "@frame"))
+    code, out = run(capsys, "diff", "good.px", "hero.px")
+    assert code == 1 and "A has walk/right/2 and B hasn't (hero.px " + TAIL + ")" in out
+    (tmp_path / "r.px").write_text(HERO.replace("@anim walk/right ms=120", "@ramps red o e"))
+    code, out = run(capsys, "shade", "r.px:walk/right/0", "--ramp", "@red", "--dry-run")
+    assert code == 1 and "line 6 has '@ramps red o e', which pxart doesn't read (did you mean @ramp?)" in out
+
+
+def test_a_folder_scan_for_importers_stays_quiet(tmp_path, capsys, monkeypatch):
+    hero(tmp_path, monkeypatch)
+    (tmp_path / "pal.px").write_text("pxart 1\nz #123456\n")
+    code, out = run(capsys, "palette", "pal.px", "--remove", "z")
+    assert code == 0, out
+    assert "WARNING" not in out
+
+
+def test_an_empty_frame_names_the_section_that_took_its_rows(tmp_path, capsys, monkeypatch):
+    hero(tmp_path, monkeypatch, HERO.replace("@frame walk/right/0\n", "@frame walk/right/0\n@hitbox 1 1 2 2\n"))
+    code, out = run(capsys, "render", "hero.px", "-o", "r.png")
+    assert code == 1
+    assert ("E_EMPTY_FRAME (frame walk/right/0): frame has no rows; line 8's @hitbox isn't a section pxart reads, so "
+            "the rows under it are its own: move it below the frame's rows") in out
