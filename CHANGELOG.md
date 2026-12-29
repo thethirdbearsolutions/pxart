@@ -12,6 +12,15 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-29
+
+### Fixed
+
+- **`render`, `sheet`, `anim` and every editing command now warn at the line of a misspelt section, such as
+  `@frames` for `@frame`.** Before, only `check` said so, and a misspelt frame silently went missing from what you
+  drew or edited. A missing frame id now points at that line, and `E_NO_FRAMES` names the section that took the
+  rows (PX-98).
+
 ## 2026-12-28
 
 ### Fixed

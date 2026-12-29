@@ -289,6 +289,7 @@ CHECKING
       frames of an animation that draw alike in every variant, the loop's wrap too (a
       hold is one frame with a longer ms=); a file failed so reads FAIL. Else each is a note.
       Exit 1 on any failure. --exclude GLOB leaves files out, as for sheet.
+      Every other command prints a WARNING at a near-miss @section's line (@frames for @frame).
       A .map (scene --map) is checked too: every row char has a legend line and every legend
       entry loads as one frame; .world, .tmj: help worlds.
       --outline K (keys: kL) notes each frame's edge pixels (shape pixels with an empty side; the
@@ -1652,11 +1653,12 @@ class Doc:
             got = [f for f in self.frames if (f.id or "").startswith(sel)]
             if not got:
                 fail("E_SELECT", f"no group {sel[:-1]!r} ({sel!r} picks a group's frames); {self.listing()}"
-                     + guess(sel[:-1], self.paths()), path=self.path)
+                     + guess(sel[:-1], self.paths()) + typod_frame(self, sel), path=self.path)
             return got
         got = [f for f in self.frames if f.id == sel or (f.id or "").startswith(sel + "/")]
         if not got:
-            fail("E_SELECT", f"no frame or group {sel!r}; {self.listing()}" + guess(sel, self.paths()), path=self.path)
+            fail("E_SELECT", f"no frame or group {sel!r}; {self.listing()}" + guess(sel, self.paths())
+                 + typod_frame(self, sel), path=self.path)
         return got
 
     def listing(self):
@@ -2168,11 +2170,16 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
             err("E_PALETTE_FILE", "a palette file can't contain grid rows", doc.frames[0].line)
         if issues:
             raise PxError(issues)
+        if _depth == 0:
+            warn_sections(doc)
         return doc
 
     pal = {**(known or {}), **doc.resolved()}
     if not doc.frames and not allow_empty:
-        err("E_NO_FRAMES", "no grid rows")
+        took = [(n, t) for n, t, _, rows in near_miss_sections(doc) if rows]
+        err("E_NO_FRAMES", "no grid rows" + "".join(
+            f"; line {n}'s {t} (did you mean {' or '.join(near_sections(t.split()[0]))}?) isn't a section pxart "
+            f"reads, so the rows under it are skipped with it" for n, t in took))
     for f in doc.frames:
         if not f.grid:
             err("E_EMPTY_FRAME", "frame has no rows", f.line, frame=f.id)
@@ -2199,7 +2206,55 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                 err("E_VARIANT_KEY", f"@variant {name} sets {k!r}, which the base palette doesn't define")
     if issues:
         raise PxError(issues)
+    if _depth == 0:
+        warn_sections(doc)
     return doc
+
+
+SECTION_WARN = {"on": False}  # main turns it on for every command but check, whose notes say it already
+
+
+def near_miss_sections(doc):
+    """(line, text, lines under it, grid rows among them) for each section line of doc's own that pxart doesn't read
+    and that is a near miss for one it does (@frames for @frame, @varient for @variant): a typo whose lines are
+    skipped. A game's own section (@hitbox) is near nothing and isn't listed."""
+    out = []
+    for i, t in enumerate(doc.extensions):
+        if t.startswith("@"):
+            word = t.split()[0] if t.strip() else ""
+            out.append([doc.at.get(("ext", i)), t.strip(), 0, 0] if is_section_word(word) and near_sections(word)
+                       else None)
+        elif out and out[-1] is not None and t.strip() and not t.lstrip().startswith("#"):
+            out[-1][2] += 1
+            out[-1][3] += not PAL_RE.match(t.strip())
+    return [tuple(x) for x in out if x is not None]
+
+
+def warn_sections(doc):
+    """A command other than check, reading doc: one WARNING (once per file and line a run) per near-miss section line
+    (near_miss_sections), since the command skips it and the lines under it: a misspelt '@frames walk/right/2' isn't
+    drawn, played or edited."""
+    if not SECTION_WARN["on"]:
+        return
+    where = doc.path.resolve() if doc.path and doc.path.exists() else doc.path
+    for n, t, under, _ in near_miss_sections(doc):
+        if ("section", where, n) in WARNED:
+            continue
+        WARNED.add(("section", where, n))
+        near = " or ".join(near_sections(t.split()[0]))
+        lines = f" and the {under} line{'s' if under != 1 else ''} under it" if under else ""
+        print(f"WARNING: {doc.path}: line {n}: {t} isn't a section pxart reads (did you mean {near}?), so pxart "
+              f"skips it{lines}")
+
+
+def typod_frame(doc, sel):
+    """For a frame id a selector names but doc lacks: the near-miss section lines (near_miss_sections) that name it,
+    as an error's tail: "; line 15 has '@frames walk/right/2', which pxart doesn't read (did you mean @frame?)"."""
+    if not sel:
+        return ""
+    hits = [(n, t) for n, t, _, _ in near_miss_sections(doc) if "@frame" in near_sections(t.split()[0])
+            and len(t.split()) > 1 and (t.split()[1] == sel or t.split()[1].startswith(sel.rstrip("/") + "/"))]
+    return "".join(f"; line {n} has {t!r}, which pxart doesn't read (did you mean @frame?)" for n, t in hits)
 
 
 # ---------------------------------------------------------------------------- inputs
@@ -6244,7 +6299,8 @@ def frames_copy(a, doc, sel, picked):
         have = {f.id for f in picked}
         missing = [i for i in ids if i not in have]
         if missing:
-            fail("E_SELECT", f"--copy-to {', '.join(missing)}: no such frame" + (f" in {sel!r}" if sel else ""))
+            fail("E_SELECT", f"--copy-to {', '.join(missing)}: no such frame" + (f" in {sel!r}" if sel else "")
+                 + "".join(typod_frame(doc, i) for i in missing))
         picked = [f for f in picked if f.id in ids]
     renames = [tuple(r) for r in a.rename or []]
     if a.prefix is not None:
@@ -6280,7 +6336,8 @@ def frames_copy(a, doc, sel, picked):
              "NEWGROUP)")
     anchor = dst.get(a.after or a.before or "")
     if (a.after or a.before) and not anchor:
-        fail("E_SELECT", f"--{'after' if a.after else 'before'} {a.after or a.before!r}: no such frame in {dpath}")
+        fail("E_SELECT", f"--{'after' if a.after else 'before'} {a.after or a.before!r}: no such frame in {dpath}"
+             + typod_frame(dst, a.after or a.before))
     keys = set("".join(r for f in picked for r in f.grid))
     vmap = variant_map(a.variant_map)
     check_vmap(vmap, dst, dpath, [doc])
@@ -6737,7 +6794,7 @@ def frames_edit(a, doc, sel, picked):
                  f"the selector: frames {doc.path}:{fid} --rm")
         if not f:
             fail("E_SELECT", f"--rm {fid!r}: no such frame; frames: {', '.join(doc.label(g) for g in doc.frames)}"
-                 + guess(fid, [g.id for g in doc.frames]))
+                 + guess(fid, [g.id for g in doc.frames]) + typod_frame(doc, fid))
         doc.frames.remove(f)
     if a.rm:
         did.append("removed " + ", ".join(a.rm))
@@ -6795,7 +6852,7 @@ def frames_sel_edit(a, doc, sel, picked):
     where = a.after or a.before
     anchor = doc.get(where)
     if not anchor:
-        fail("E_SELECT", f"--{'after' if a.after else 'before'} {where!r}: no such frame")
+        fail("E_SELECT", f"--{'after' if a.after else 'before'} {where!r}: no such frame" + typod_frame(doc, where))
     if anchor in picked:
         fail("E_SELECT", f"--{'after' if a.after else 'before'} {where!r} is inside the selection {sel!r}; "
              "name a frame outside it")
@@ -9928,7 +9985,7 @@ def cmd_dup(a):
         return
     if not src:
         fail("E_SELECT", f"dup needs FILE:frame-id of an existing frame, or FILE:GROUP; {doc.listing()}"
-             + (guess(sel, doc.paths()) if sel else ""))
+             + (guess(sel, doc.paths()) if sel else "") + typod_frame(doc, sel))
     if not ID_RE.match(a.new):
         fail("E_BAD_ID", f"can't use {a.new!r} as the new frame id")
     old = doc.get(a.new)
@@ -9953,7 +10010,7 @@ def cmd_dup(a):
     if a.after:
         anchor = doc.get(a.after)
         if not anchor:
-            fail("E_SELECT", f"--after {a.after!r}: no such frame")
+            fail("E_SELECT", f"--after {a.after!r}: no such frame" + typod_frame(doc, a.after))
     else:
         same = [f for f in doc.frames if f.group == new.group] if new.group else []
         src_group = [f for f in doc.frames if f.group == src.group] if src.group else [src]
@@ -9995,7 +10052,8 @@ def dup_group(doc, group, new, after=None, dpath=None, how=None, replace=False, 
         anchor = doc.get(after)
         if not anchor or anchor in old:
             fail("E_SELECT", f"--after {after!r}: no such frame" + (f" once --replace removes {new}" if anchor else
-                                                                  guess(after, [f.id for f in doc.frames])))
+                                                                  guess(after, [f.id for f in doc.frames]))
+                 + ("" if anchor else typod_frame(doc, after)))
     said, stilled, copies = [], [], []
     lines, had = {x for x, _, _ in doc.lines()}, set(doc.anims) | set(doc.stills)
     at = doc.frames.index(old[0]) if old else None  # the copies take the replaced frames' place
@@ -15924,6 +15982,7 @@ def main(argv=None):
         sub.choices[a.cmd].error(f"unrecognized arguments: {' '.join(extra)}{hint}")
     WARNED.clear()
     CREATED.clear()
+    SECTION_WARN["on"] = a.cmd not in ("check", "help")
     DRY["run"] = bool(getattr(a, "dry_run", False))
     told = io.StringIO()  # what the command prints, held until it is done: see unsaid()
     try:
