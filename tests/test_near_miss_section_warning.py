@@ -32,7 +32,7 @@ oooc
 o..o
 """
 SAID = ("hero.px: line 15: @frames walk/right/2 isn't a section pxart reads (did you mean @frame?), so this command "
-        "neither reads nor changes it or the 3 lines under it: fix its name first")
+        "doesn't read it or the 3 lines under it (an edit leaves them as written): fix its name first")
 TAIL = "line 15 has '@frames walk/right/2', which pxart doesn't read (did you mean @frame?)"
 
 LAMP = "pxart 1\n. transparent\no #222222\ny #ffee88\n@varient night\ny #ffcc44\no #111111\n.oo.\noyyo\n.oo.\n"
@@ -125,7 +125,7 @@ def test_a_palette_file_read_directly_warns(tmp_path, capsys, monkeypatch):
     code, out = run(capsys, "palette", "pal.px", "--add", "b=#00ff00", "--dry-run")
     assert code == 0, out
     assert ("WARNING: pal.px: line 3: @ramps fire a isn't a section pxart reads (did you mean @ramp?), so this "
-            "command neither reads nor changes it: fix its name first") in out
+            "command doesn't read it (an edit leaves them as written): fix its name first") in out
 
 
 def test_the_line_comes_before_a_guess_at_another_frame(tmp_path, capsys, monkeypatch):
@@ -160,3 +160,49 @@ def test_an_empty_frame_names_the_section_that_took_its_rows(tmp_path, capsys, m
     assert code == 1
     assert ("E_EMPTY_FRAME (frame walk/right/0): frame has no rows; line 8's @hitbox isn't a section pxart reads, so "
             "the rows under it are its own: move it below the frame's rows") in out
+
+
+def test_a_folder_scan_skips_palette_files_too(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "pal.px").write_text("pxart 1\nz #123456\n")
+    (tmp_path / "other.px").write_text("pxart 1\nq #654321\n@ramps r q\n")  # a palette file, typo'd, unrelated
+    code, out = run(capsys, "palette", "pal.px", "--remove", "z")
+    assert code == 0, out
+    assert "WARNING" not in out
+
+
+def test_parse_after_main_is_quiet(tmp_path, capsys, monkeypatch):
+    hero(tmp_path, monkeypatch)
+    run(capsys, "render", "hero.px", "-o", "r.png")
+    pxart.WARNED.clear()
+    pxart.parse(tmp_path / "hero.px")
+    assert "WARNING" not in capsys.readouterr().out
+
+
+def test_empty_frame_names_the_section_holding_the_rows(tmp_path, capsys, monkeypatch):
+    text = "pxart 1\n. transparent\na #000000\n@frame x\n@meta tag\n@hitbox 1 1 2 2\naa\n@frame y\naa\n"
+    hero(tmp_path, monkeypatch, text)
+    code, out = run(capsys, "render", "hero.px", "-o", "r.png")
+    assert code == 1
+    assert "line 6's @hitbox isn't a section pxart reads" in out and "@meta" not in out
+    hero(tmp_path, monkeypatch, "pxart 1\n. transparent\na #000000\n@frame y\n@anim y\n@hitbox 1\n@frame z\naa\n")
+    code, out = run(capsys, "render", "hero.px", "-o", "r.png")
+    assert code == 1 and "E_EMPTY_FRAME" in out and "@hitbox" not in out
+
+
+def test_no_frames_names_a_games_section_that_took_the_rows(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "lamp.px").write_text(LAMP.replace("@varient night\ny #ffcc44\no #111111\n", "@hitbox 0 0 4 3\n"))
+    code, out = run(capsys, "render", "lamp.px", "-o", "l.png")
+    assert code == 1
+    assert ("E_NO_FRAMES: no grid rows; line 5's @hitbox 0 0 4 3 isn't a section pxart reads, so the rows under it "
+            "are skipped with it") in out
+
+
+def test_a_ramp_typo_in_an_imported_palette_is_named(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "pal.px").write_text("pxart 1\n. transparent\na #000000\nb #ffffff\n@ramps shade a b\n")
+    (tmp_path / "spr.px").write_text("pxart 1\n@palette pal.px\n@frame s\nab\n")
+    code, out = run(capsys, "shade", "spr.px:s", "--ramp", "@shade", "--dry-run")
+    assert code == 1
+    assert "palette pal.px line 5 has '@ramps shade a b', which pxart doesn't read (did you mean @ramp?)" in out

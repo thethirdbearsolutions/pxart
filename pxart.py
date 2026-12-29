@@ -289,7 +289,7 @@ CHECKING
       frames of an animation that draw alike in every variant, the loop's wrap too (a
       hold is one frame with a longer ms=); a file failed so reads FAIL. Else each is a note.
       Exit 1 on any failure. --exclude GLOB leaves files out, as for sheet.
-      Every other command prints a WARNING at a near-miss @section's line (@frames for @frame).
+      Other commands that succeed WARN at a file's own near-miss @section (@frames for @frame).
       A .map (scene --map) is checked too: every row char has a legend line and every legend
       entry loads as one frame; .world, .tmj: help worlds.
       --outline K (keys: kL) notes each frame's edge pixels (shape pixels with an empty side; the
@@ -1633,7 +1633,10 @@ class Doc:
             have = list(got)
             typod = "".join(f"; line {n} has {t!r}, which pxart doesn't read (did you mean @ramp?)"
                             for n, t, _, _ in near_miss_sections(self) if "@ramp" in near_sections(t.split()[0])
-                            and t.split()[1:2] == [name])
+                            and t.split()[1:2] == [name]) + "".join(
+                f"; palette {shown_from(self, p)} line {n} has {t.strip()!r}, which pxart doesn't read (did you mean "
+                "@ramp?)" for p, n, t, _ in self.imported_sections
+                if "@ramp" in near_sections(t.split()[0]) and t.split()[1:2] == [name])
             fail("E_SELECT", f"{what}: no @ramp {name!r} in {self.path}"
                  + (f" (it has: {', '.join(have)})" + (typod or guess(name, have)) if have else
                     typod or f"; a palette line '@ramp {name} a b c' names one, dark to light"), path=self.path)
@@ -2179,20 +2182,19 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
 
     pal = {**(known or {}), **doc.resolved()}
     if not doc.frames and not allow_empty:
-        took = [(n, t) for n, t, _, rows in near_miss_sections(doc) if rows]
+        took = [(n, t) for n, t, _, rows in unread_sections(doc) if rows]
         err("E_NO_FRAMES", "no grid rows" + "".join(
-            f"; line {n}'s {t} (did you mean {' or '.join(near_sections(t.split()[0]))}?) isn't a section pxart "
-            f"reads, so the rows under it are skipped with it" for n, t in took))
+            f"; line {n}'s {t}{said_near(t)} isn't a section pxart reads, so the rows under it are skipped with it"
+            for n, t in took))
     for f in doc.frames:
         if not f.grid:
             nxt = min((g.line for g in doc.frames if g.line and f.line and g.line > f.line), default=None)
-            took = [(doc.at.get(("ext", i)), t.split()[0]) for i, t in enumerate(doc.extensions)
-                    if t.startswith("@") and f.line and (doc.at.get(("ext", i)) or 0) > f.line
-                    and (nxt is None or doc.at.get(("ext", i)) < nxt)][:1]
+            took = [(n, t.split()[0]) for n, t, _, rows in unread_sections(doc)
+                    if rows and f.line and n and n > f.line and (nxt is None or n < nxt)][:1]
             err("E_EMPTY_FRAME", "frame has no rows" + "".join(
                 f"; line {n}'s {w} isn't a section pxart reads, so the rows under it are its own"
-                + (f" (did you mean {' or '.join(near_sections(w))}?)" if near_sections(w) else
-                   ": move it below the frame's rows") for n, w in took), f.line, frame=f.id)
+                + (said_near(w) if near_sections(w) else ": move it below the frame's rows") for n, w in took),
+                f.line, frame=f.id)
             continue
         widths = [len(r) for r in f.grid]
         expect = max(set(widths), key=lambda w: (widths.count(w), w == widths[0]))
@@ -2235,15 +2237,25 @@ def parse_quiet(*args, **kw):
 
 
 def near_miss_sections(doc):
+    """unread_sections that are a near miss for a section pxart reads (@frames for @frame, @varient for @variant): a
+    typo whose lines are skipped. A game's own section (@hitbox) is near nothing and isn't listed."""
+    return [x for x in unread_sections(doc) if near_sections(x[1].split()[0])]
+
+
+def said_near(text):
+    """' (did you mean @frame?)' for a near-miss section line's text, else ''."""
+    near = near_sections(text.split()[0])
+    return f" (did you mean {' or '.join(near)}?)" if near else ""
+
+
+def unread_sections(doc):
     """(line, text, lines under it, grid rows among them) for each section line of doc's own that pxart doesn't read
-    and that is a near miss for one it does (@frames for @frame, @varient for @variant): a typo whose lines are
-    skipped. A game's own section (@hitbox) is near nothing and isn't listed."""
+    (kept as is in doc.extensions), with the lines under it up to the next @ line."""
     out = []
     for i, t in enumerate(doc.extensions):
         if t.startswith("@"):
             word = t.split()[0] if t.strip() else ""
-            out.append([doc.at.get(("ext", i)), t.strip(), 0, 0] if is_section_word(word) and near_sections(word)
-                       else None)
+            out.append([doc.at.get(("ext", i)), t.strip(), 0, 0] if is_section_word(word) else None)
         elif out and out[-1] is not None and t.strip() and not t.lstrip().startswith("#"):
             out[-1][2] += 1
             out[-1][3] += not PAL_RE.match(t.strip())
@@ -2264,7 +2276,7 @@ def warn_sections(doc):
         near = " or ".join(near_sections(t.split()[0]))
         lines = f" or the {under} line{'s' if under != 1 else ''} under it" if under else ""
         print(f"WARNING: {doc.path}: line {n}: {t} isn't a section pxart reads (did you mean {near}?), so this "
-              f"command neither reads nor changes it{lines}: fix its name first")
+              f"command doesn't read it{lines} (an edit leaves them as written): fix its name first")
 
 
 def typod_frame(doc, sel):
@@ -3277,7 +3289,7 @@ def load_palette(path):
 
 def _has_grid(p):
     try:
-        parse(p, palette_only=True)
+        parse_quiet(p, palette_only=True)  # a probe: the caller's own parse warns, if it reads the file
         return False
     except PxError:
         return True
@@ -10652,7 +10664,7 @@ def import_chain(d, seen=None):
             continue
         seen.add(t)
         try:
-            import_chain(parse(t, palette_only=True), seen)
+            import_chain(parse_quiet(t, palette_only=True), seen)
         except (OSError, PxError):
             pass
     return seen
@@ -16024,7 +16036,10 @@ def main(argv=None):
     told = io.StringIO()  # what the command prints, held until it is done: see unsaid()
     try:
         with contextlib.redirect_stdout(told):
-            globals()["cmd_" + a.cmd.replace("-", "_")](a)
+            try:
+                globals()["cmd_" + a.cmd.replace("-", "_")](a)
+            finally:
+                SECTION_WARN["on"] = False  # parse() called as a library after main() stays quiet
     except PxError as e:  # every error line starts with the command, then the input: 'compose: layer 2 (x.px): ...'
         said_first(unsaid(told.getvalue(), a.cmd))
         sys.exit("\n".join(said(a.cmd, i) for i in e.issues))
