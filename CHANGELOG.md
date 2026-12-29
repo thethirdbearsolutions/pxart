@@ -16,10 +16,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`render`, `sheet`, `anim` and every editing command now warn at the line of a misspelt section, such as
-  `@frames` for `@frame`.** Before, a misspelt frame went missing from what you drew or edited, unnoticed. A
-  missing frame id or ramp now points at that line, and `E_NO_FRAMES` and `E_EMPTY_FRAME` name the
-  section that took the rows (PX-98).
+- **`render`, `anim`, `flip` and other commands now warn, and still finish, when a file has a misspelt section
+  such as `@frames` for `@frame`, naming its line.** Before, that frame silently went missing. When a frame you
+  name is missing, or its pixel rows went under a section pxart doesn't read, the error names that line too (PX-98).
 
 ## 2026-12-28
 
