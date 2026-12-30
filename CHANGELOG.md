@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-30
+
+### Fixed
+
+- **`check` now spots `@animation` or `@variants` written for `@anim` or `@variant`, and `render`, `anim` and the
+  other commands warn at that line.** A game's own `@frameset` or `@rampart` no longer gets a did-you-mean or a
+  warning (PX-100).
+
 ## 2026-12-29
 
 ### Fixed

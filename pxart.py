@@ -6797,11 +6797,23 @@ def is_section_word(word):
     return bool(re.fullmatch(r"@\w+", word)) and word not in SECTIONS + FONT_SECTIONS
 
 
+LONGHAND = ("s", "es", "ate", "ation", "ations", "ing", "ed")  # @frames, @animation(s), @kerning: a known name, longer
+
+
 def near_sections(word):
     """The known sections `word` may be a typo for, nearest first, at most two: by name, case aside (the shared @
-    doesn't count, so @flicker is near nothing)."""
+    doesn't count, so @flicker is near nothing). A known name with a plural or long-hand ending is one (@animation,
+    @variants); a known name with another word after it is a game's own, not a typo (@frameset, @rampart) (PX-100)."""
     names = {w[1:]: w for w in SECTIONS + FONT_SECTIONS}
-    return [names[m] for m in difflib.get_close_matches(word[1:].lower(), names, n=2, cutoff=0.7)]
+    name = word[1:].lower()
+    heads = sorted((k for k in names if name.startswith(k) and name != k), key=len, reverse=True)
+    if heads:
+        tail = name[len(heads[0]):]
+        if tail in LONGHAND:
+            return [names[heads[0]]]
+        if len(tail) > 1:
+            return []
+    return [names[m] for m in difflib.get_close_matches(name, names, n=2, cutoff=0.7)]
 
 
 def said_section(word, n, failed=False):
