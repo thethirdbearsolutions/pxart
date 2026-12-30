@@ -16,9 +16,13 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`check` now notes a group with two `@anim` lines, two `@variant night` blocks, or a night key set twice, naming
-  the lines and which one wins.** Before, the earlier timing or colour silently didn't apply. For dropped timing it
-  prints the `anim-set` command that writes one line with every setting; `--strict` fails the file (PX-99).
+- **`check` now suggests `@anim` when you write `@animation` or `@animations` (`--strict` fails it), and `render`,
+  `anim`, `sheet` and editing commands such as `flip` warn at that line instead of ignoring it.** A different word, such
+  as a game engine's own `@frameset` or `@keyframes`, is left alone (PX-100).
+
+- **`check` now flags a file that sets something twice: two `@anim` lines for one animation, two blocks of one
+  `@variant`, or one palette key given two colours in a variant.** It names the lines; the last is used, as before.
+  For `@anim` it prints an `anim-set` command to merge them. `--strict` fails any of these (PX-99).
 
 ## 2026-12-29
 

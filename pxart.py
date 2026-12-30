@@ -2284,7 +2284,7 @@ def warn_sections(doc):
         near = " or ".join(near_sections(t.split()[0]))
         lines = f" or the {under} line{'s' if under != 1 else ''} under it" if under else ""
         print(f"WARNING: {doc.path}: line {n}: {t} isn't a section pxart reads (did you mean {near}?), so this "
-              f"command doesn't read it{lines} (an edit leaves them as written): fix its name first")
+              f"command doesn't read it{lines} (an edit leaves {'them' if under else 'it'} as written): fix its name first")
 
 
 def typod_frame(doc, sel):
@@ -6878,11 +6878,39 @@ def is_section_word(word):
     return bool(re.fullmatch(r"@\w+", word)) and word not in SECTIONS + FONT_SECTIONS
 
 
+LONGHAND = ("s", "es", "ed", "ing")  # a known name, longer: @frames, @kerning
+LONG_ANIM = ("ate", "ates", "ated", "ating", "ation", "ations")  # @anim's own long forms: @animation, @animated
+LONG_NAMES = {"animation": "@anim", "animations": "@anim"}  # long forms difflib also matches, so @animaton is near
+
+
 def near_sections(word):
     """The known sections `word` may be a typo for, nearest first, at most two: by name, case aside (the shared @
-    doesn't count, so @flicker is near nothing)."""
+    doesn't count, so @flicker is near nothing). A known name with a plural or long-hand ending is one (@animation,
+    @variants), as is a typo of a long form (@animaton). A known name with another word of 3 or more letters before or
+    after it is a game's own, not a typo (@frameset, @rampart, @keyframes, @subframe2, @nightvariant), while a doubled
+    letter (@framess, @ffframe) is still a typo (PX-100)."""
     names = {w[1:]: w for w in SECTIONS + FONT_SECTIONS}
-    return [names[m] for m in difflib.get_close_matches(word[1:].lower(), names, n=2, cutoff=0.7)]
+    name = word[1:].lower()
+    core = re.sub(r"[\d_-]+$", "", name)  # @keyframe2: the trailing number aside
+
+    def is_word(part):
+        part = part.strip("_-")
+        return len(part) >= 3 and part.isalpha() and len(set(part)) > 1
+
+    for k in names:
+        if name != k and name.startswith(k) and name[len(k):] in LONGHAND + (LONG_ANIM if k == "anim" else ()):
+            return [names[k]]
+    if difflib.get_close_matches(name, LONG_NAMES, n=1, cutoff=0.85):  # @animaton, @animationn: a long form's typo
+        return ["@anim"]
+    for k in names:
+        ends = LONGHAND + (LONG_ANIM if k == "anim" else ())
+        if core.startswith(k) and core != k and core[len(k):] not in ends and is_word(core[len(k):]):
+            return []  # @frameset, @rampart, @stillframe
+        at = core.rfind(k)
+        if at > 0 and (core[at + len(k):] in ("",) + ends) and is_word(core[:at]):
+            return []  # @keyframes, @subframe, @nightvariant
+    pool = {**names, **LONG_NAMES}
+    return list(dict.fromkeys(pool[m] for m in difflib.get_close_matches(name, pool, n=3, cutoff=0.7)))[:2]
 
 
 def said_section(word, n, failed=False):

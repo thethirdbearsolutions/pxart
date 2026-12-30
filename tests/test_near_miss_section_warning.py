@@ -125,7 +125,7 @@ def test_a_palette_file_read_directly_warns(tmp_path, capsys, monkeypatch):
     code, out = run(capsys, "palette", "pal.px", "--add", "b=#00ff00", "--dry-run")
     assert code == 0, out
     assert ("WARNING: pal.px: line 3: @ramps fire a isn't a section pxart reads (did you mean @ramp?), so this "
-            "command doesn't read it (an edit leaves them as written): fix its name first") in out
+            "command doesn't read it (an edit leaves it as written): fix its name first") in out
 
 
 def test_the_line_comes_before_a_guess_at_another_frame(tmp_path, capsys, monkeypatch):
