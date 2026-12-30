@@ -21,8 +21,8 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   as a game engine's own `@frameset` or `@keyframes`, is left alone (PX-100).
 
 - **`check` now flags a file that sets something twice: two `@anim` lines for one animation, two blocks of one
-  `@variant`, or one palette key given two colours in a variant.** It names the lines and says the last one is used,
-  as it always was. For `@anim` it prints an `anim-set` command to merge them. `--strict` fails any of these (PX-99).
+  `@variant`, or one palette key given two colours in a variant.** It names the lines; the last is used, as before.
+  For `@anim` it prints an `anim-set` command to merge them. `--strict` fails any of these (PX-99).
 
 ## 2026-12-29
 
