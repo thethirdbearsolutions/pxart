@@ -285,7 +285,9 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   the base palette's name (`%base`, `--variant base`) and its colors never draw; `.map` tilemaps too; `check crossover/` checks every `.px` and `.map` under it;
   notes Cyrillic/Greek/fullwidth letters posing as ASCII, a sprite's own keys that draw one color in the base and
   every variant (`k o #1b1420`) or as an imported key of another letter (`E as M`), maybe a slip though stand-in keys
-  can share one on purpose, `@anim`/`@still` lines with no frames, an `ms=` on a frame in no animation (top-level or
+  can share one on purpose, `@anim`/`@still` lines with no frames, a second `@anim walk`, `@still ui` or `@variant
+  night` line, naming both lines and which wins (`--strict` fails it as `E_DUP_SECTION`: a later `@anim` line replaces
+  the earlier one whole, dropping its settings, and a variant's two blocks merge, the later winning a key both set), an `ms=` on a frame in no animation (top-level or
   `@still`, which nothing plays; `anim-set` says so too, and both print how to make it play), and neighbour frames of
   an animation that draw the same in every variant
   (`idle/1 and idle/2 are identical`, the wrap from last to first too when it loops: a

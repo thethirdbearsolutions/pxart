@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-30
+
+### Fixed
+
+- **`check` now notes a second `@anim` line for the same group, or a second `@variant night` block, naming both lines
+  and which one wins.** Before, the earlier line's timing, or a night colour, silently didn't apply. For a dropped
+  setting it prints the `anim-set` command that keeps it; `--strict` fails the file (PX-99).
+
 ## 2026-12-29
 
 ### Fixed
