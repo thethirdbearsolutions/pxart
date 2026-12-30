@@ -2284,7 +2284,7 @@ def warn_sections(doc):
         near = " or ".join(near_sections(t.split()[0]))
         lines = f" or the {under} line{'s' if under != 1 else ''} under it" if under else ""
         print(f"WARNING: {doc.path}: line {n}: {t} isn't a section pxart reads (did you mean {near}?), so this "
-              f"command doesn't read it{lines} (an edit leaves them as written): fix its name first")
+              f"command doesn't read it{lines} (an edit leaves {'them' if under else 'it'} as written): fix its name first")
 
 
 def typod_frame(doc, sel):
@@ -6878,15 +6878,20 @@ def is_section_word(word):
     return bool(re.fullmatch(r"@\w+", word)) and word not in SECTIONS + FONT_SECTIONS
 
 
-LONGHAND = ("s", "es", "ate", "ation", "ations", "ing", "ed")  # @frames, @animation(s), @kerning: a known name, longer
+LONGHAND = ("s", "es", "ed", "ing", "ate", "ated", "ating", "ation", "ations")  # @frames, @animation(s), @kerning
 
 
 def near_sections(word):
     """The known sections `word` may be a typo for, nearest first, at most two: by name, case aside (the shared @
     doesn't count, so @flicker is near nothing). A known name with a plural or long-hand ending is one (@animation,
-    @variants); a known name with another word after it is a game's own, not a typo (@frameset, @rampart) (PX-100)."""
+    @variants); a known name with another word before or after it is a game's own, not a typo (@frameset, @rampart,
+    @keyframes, @subframe, @nightvariant) (PX-100)."""
     names = {w[1:]: w for w in SECTIONS + FONT_SECTIONS}
     name = word[1:].lower()
+    for k in names:  # another word before it: a 1-letter lead is a typo (@aanim), 2 or more a word (@reanim)
+        at = name.rfind(k)
+        if at > 1 and (name[at + len(k):] == "" or name[at + len(k):] in LONGHAND):
+            return []
     heads = sorted((k for k in names if name.startswith(k) and name != k), key=len, reverse=True)
     if heads:
         tail = name[len(heads[0]):]

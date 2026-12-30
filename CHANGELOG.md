@@ -17,7 +17,7 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 ### Fixed
 
 - **`check` now spots `@animation` or `@variants` written for `@anim` or `@variant`, and `render`, `anim` and the
-  other commands warn at that line.** A game's own `@frameset` or `@rampart` no longer gets a did-you-mean or a
+  other commands warn at that line.** A game's own `@frameset` or `@keyframes` no longer gets a did-you-mean or a
   warning (PX-100).
 
 - **`check` now notes a group with two `@anim` lines, two `@variant night` blocks, or a night key set twice, naming

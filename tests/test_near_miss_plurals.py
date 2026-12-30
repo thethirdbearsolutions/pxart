@@ -26,7 +26,7 @@ WALK = "pxart 1\n. transparent\no #000000\n{line}\n@frame walk/0\no.\n@frame wal
 
 @pytest.mark.parametrize("line,meant", [
     ("@animation walk ms=120", "@anim"), ("@animations walk ms=120", "@anim"), ("@Animation walk ms=120", "@anim"),
-    ("@anims walk ms=120", "@anim"), ("@animate walk ms=120", "@anim"), ("@variants night", "@variant"),
+    ("@anims walk ms=120", "@anim"), ("@animate walk ms=120", "@anim"), ("@animated walk ms=120", "@anim"), ("@variants night", "@variant"),
     ("@palettes pal.px", "@palette"), ("@ramps bark o", "@ramp"), ("@stills walk", "@still"),
 ])
 def test_a_plural_or_long_hand_is_a_near_miss_in_check_and_render(tmp_path, capsys, monkeypatch, line, meant):
@@ -48,7 +48,8 @@ def test_frames_is_still_a_near_miss_for_frame(tmp_path, capsys, monkeypatch):
     assert code == 0 and "@frames walk/1 isn't a section pxart reads (did you mean @frame?)" in out
 
 
-@pytest.mark.parametrize("line", ["@frameset 0 1", "@rampart 3", "@animal cat", "@stillframe idle", "@variantset a"])
+@pytest.mark.parametrize("line", ["@frameset 0 1", "@rampart 3", "@animal cat", "@stillframe idle", "@variantset a",
+                                  "@keyframes 0 2", "@subframe a", "@reanim x", "@nightvariant n", "@basepalette p"])
 def test_a_known_name_with_another_word_after_it_is_a_games_own(tmp_path, capsys, monkeypatch, line):
     monkeypatch.chdir(tmp_path)
     pathlib.Path("w.px").write_text(WALK.format(line=line))
@@ -68,3 +69,14 @@ def test_typos_still_read_as_before():
     assert pxart.near_sections("@varient") == ["@variant"]
     assert pxart.near_sections("@framee") == ["@frame"]
     assert pxart.near_sections("@hitbox") == [] and pxart.near_sections("@flicker") == []
+
+
+def test_typos_with_one_letter_in_front_still_count():
+    assert pxart.near_sections("@aanim") == ["@anim"]
+
+
+def test_the_warning_on_a_section_with_no_lines_under_it_says_it(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    pathlib.Path("w.px").write_text(WALK.format(line="@animation walk ms=120"))
+    code, out = run(capsys, "render", "w.px", "-o", "w.png")
+    assert "doesn't read it (an edit leaves it as written)" in out
