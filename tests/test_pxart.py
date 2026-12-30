@@ -23929,9 +23929,9 @@ def test_help_all_does_not_grow(capsys):
     # 78686 with EDITING's limits saying a rewrite leaves an unknown @section where it was (PX-96), in a clause.
     # 78753 with CHECKING saying a palette file's typo'd @section is noted on its sprites (PX-97), in a line.
     # 78849 with CHECKING saying every other command warns at a near-miss @section's line (PX-98), in a line.
-    # 78990 with check's E_DUP_SECTION on a repeated @anim/@still/@variant line (PX-99), in a line and a code.
+    # 78983 with check's E_DUP_SECTION on a repeated @anim/@still/@variant line (PX-99), in a line and a code.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78990
+    assert len(capsys.readouterr().out.encode()) <= 78983
 
 
 def test_help_says_each_shared_rule_once():

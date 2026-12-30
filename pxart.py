@@ -286,7 +286,7 @@ CHECKING
       17 key(s), variants night'. P is a .px, .gpl, .hex, or text of #rrggbb. --strict also
       fails an empty file, unknown @sections (else noted; a palette file's typo'd one on its
       sprites too), @anim/@still lines with no frames, E_DUP_SECTION: a second @anim G,
-      @still G or @variant NAME (the later @anim wins whole; a variant's blocks merge), and
+      @still G or @variant NAME, or a variant's key (the last @anim wins whole), and
       E_SAME_FRAMES: neighbour frames of an animation that draw alike in every variant, the
       loop's wrap too (a hold is one frame with a longer ms=); a file failed so reads FAIL.
       Else each is a note.
@@ -1557,8 +1557,8 @@ class Doc:
         self.implicit = False       # one unnamed grid, no @frame
         self.extensions = []        # unknown @sections kept verbatim (lenient mode)
         self.imported_sections = [] # (palette file's path, line, text, keys under it) per unknown @section of imports
-        self.repeats = []           # a repeated @anim G / @still G / @variant NAME line: (kind, name, the earlier
-        #                             line's number, this line's, the earlier line's settings or variant keys)
+        self.said = {}              # every @anim G / @still G / @variant NAME line and variant key line, as read,
+        #                             for check's note on one repeated (PX-99): (kind, name[, key]) -> [(n, value)]
         # Source layout, so an edit rewrites only what changed (see text()).
         self.lead = {}              # anchor -> blank/comment lines just above that line
         self.raw = {}               # anchor -> (line as text() writes it, line as the file had it)
@@ -2049,9 +2049,7 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                     err("E_BAD_ARG", "@variant takes one name", n)
                     continue
                 variant = pos[0]
-                if variant in doc.variants:  # read as one block with the earlier one; a key both set, the later
-                    doc.repeats.append(("variant", variant, doc.at.get(("variant", variant)), n,
-                                        dict(doc.variants[variant])))
+                doc.said.setdefault(("variant", variant), []).append((n, None))  # a second block merges in
                 doc.variants.setdefault(variant, {})
                 keep(("variant", variant))
                 state = "variant"
@@ -2072,8 +2070,7 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                     a["pivot"] = pivot
                 for k in kw:
                     err("E_BAD_ARG", f"@anim doesn't take {k}=", n)
-                if pos[0] in doc.anims:  # this line replaces the earlier one whole: its settings are dropped
-                    doc.repeats.append(("anim", pos[0], doc.at.get(("anim", pos[0])), n, doc.anims[pos[0]]))
+                doc.said.setdefault(("anim", pos[0]), []).append((n, a))  # a later line replaces it whole
                 doc.anims[pos[0]] = a
                 keep(("anim", pos[0]))
                 state = "header" if not doc.frames else state
@@ -2083,8 +2080,7 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                         + (" (a @still line per group)" if not kw and (len(pos) > 1 or "," in pos[0])
                            and all(ID_RE.match(g) for p in pos for g in p.split(",") if g) else ""), n)
                     continue
-                if pos[0] in doc.stills:
-                    doc.repeats.append(("still", pos[0], doc.at.get(("still", pos[0])), n, None))
+                doc.said.setdefault(("still", pos[0]), []).append((n, None))
                 doc.stills.append(pos[0])
                 keep(("still", pos[0]))
                 state = "header" if not doc.frames else state
@@ -2128,6 +2124,7 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                 err("E_BAD_KEY", f"{key!r} can't be a palette key (not # @ . \" \\ or whitespace)", n)
                 continue
             if state == "variant":
+                doc.said.setdefault(("vkey", variant, key), []).append((n, color))  # the later line wins
                 doc.variants[variant][key] = color
                 keep(("vkey", variant, key))
             else:
@@ -6750,39 +6747,55 @@ def orphans(doc):
 
 
 def repeated_sections(doc, path):
-    """check's notes on a repeated @anim G / @still G / @variant NAME line (PX-99): [(line number, text)]. A later
-    @anim line replaces the earlier one whole; two @variant blocks of one name read as one, a key both set taking the
-    later color; a second @still line does nothing."""
+    """check's notes on a repeated @anim G / @still G / @variant NAME line, and on a key a variant sets twice in other
+    colors (PX-99): [(line number, text)], at the line that wins. pxart reads only a group's last @anim line, its
+    settings alone; a variant's blocks read as one, a key's last line winning; a second @still does nothing."""
     out = []
-    for kind, name, first, n, before in getattr(doc, "repeats", []):
-        head = f"@{kind} {name} repeats line {first}'s"
+
+    def fmt(a):
+        return " ".join(f"{k}={fmt_setting(a[k])}" for k in ("direction", "repeat", "ms", "pivot") if a.get(k) is not None)
+
+    for (kind, *name), seen in getattr(doc, "said", {}).items():
+        lines = [n for n, _ in seen]
+        if len(seen) < 2:
+            continue
+        def both(ns):
+            return ", ".join(map(str, ns[:-1])) + f" and {ns[-1]}" if len(ns) > 1 else str(ns[0])
+
+        at, last, rest = both(lines), lines[-1], both(lines[:-1])
+        lose = f"line{'s' * (len(lines) > 2)} {rest}"
         if kind == "anim":
-            now = doc.anims.get(name, {})
-            lost = {k: v for k, v in before.items() if v is not None and now.get(k) is None}  # set there alone
-            beat = {k: v for k, v in before.items() if v is not None and now.get(k) not in (None, v)}  # set otherwise
-            settings = " ".join(f"{k}={fmt_setting(now[k])}" for k in ("direction", "repeat", "ms", "pivot")
-                                if now.get(k) is not None) or "no settings"
-            tail = ""
-            if lost or beat:
-                tail = (f", so line {first}'s " + " ".join(f"{k}={fmt_setting(v)}" for k, v in {**lost, **beat}.items())
-                        + f" {'is' if len(lost) + len(beat) == 1 else 'are'} dropped")
-                if lost:
-                    tail += (": to keep " + ("it" if len(lost) == 1 else "them") + ", "
-                             + shlex.join(["pxart", "anim-set", f"{path}:{name}"]
-                                          + [f"{k}={fmt_setting(v)}" for k, v in lost.items()])
-                             + f" writes one @anim {name} line with " + ("it" if len(lost) == 1 else "them"))
-            out.append((n, f"{head}; pxart reads only the later one ({settings}){tail}"
-                        + ("" if lost else f"; remove line {first}")))
+            now = seen[-1][1]
+            dropped = [(n, {k: v for k, v in a.items() if v is not None and now.get(k) != v}) for n, a in seen[:-1]]
+            dropped = [(n, d) for n, d in dropped if d]
+            if not dropped:
+                out.append((last, f"@anim {name[0]} is on lines {at}, the same each time; one is enough: remove {lose}"))
+                continue
+            keep = {}  # every setting a line gives, the last line's winning: what pxart reads now, plus what it drops
+            for _, a in seen:
+                keep.update({k: v for k, v in a.items() if v is not None})
+            disagree = [k for _, d in dropped for k in d if now.get(k) is not None]
+            out.append((last, f"@anim {name[0]} is on lines {at}, and pxart reads only line {last}'s ("
+                        + (fmt(now) or "no settings") + "), dropping "
+                        + "; ".join(f"line {n}'s {fmt(d)}" for n, d in dropped)
+                        + ": to write one line with every setting, "
+                        + shlex.join(["pxart", "anim-set", f"{path}:{name[0]}"] + fmt(keep).split())
+                        + (f" (where the lines disagree, on {' and '.join(dict.fromkeys(disagree))}, that is line "
+                           f"{last}'s value: give the one you meant)" if disagree else "")))
         elif kind == "variant":
-            again = [k for k in before if doc.at.get(("vkey", name, k), 0) > n
-                     and not same_key(before[k], doc.variants[name][k])]
-            out.append((n, f"{head}; the two blocks are read as one {name}" + (
-                f", and for {' '.join(map(repr, again))}, set in both, line {n}'s block wins ("
-                + "; ".join(f"{k} {fmt_color(doc.variants[name][k])} over {fmt_color(before[k])}" for k in again)
-                + ")" if again else "") + f": put its key lines under one @variant {name}"))
+            out.append((last, f"@variant {name[0]} is on lines {at}, and pxart reads their key lines as one "
+                              f"{name[0]}: put them under one @variant {name[0]}"))
+        elif kind == "vkey":
+            v, k = name
+            colors = [c for _, c in seen]
+            if all(same_key(c, colors[-1]) for c in colors):
+                continue  # the same color again: nothing lost
+            out.append((last, f"@variant {v} sets {k!r} on lines {at}, and line {last}'s {fmt_color(colors[-1])} "
+                              f"wins over {' and '.join(dict.fromkeys(fmt_color(c) for c in colors[:-1]))}: "
+                              f"keep the line with the color you mean"))
         else:
-            out.append((n, f"{head}; one is enough: remove line {n}"))
-    return out
+            out.append((last, f"@still {name[0]} is on lines {at}; one is enough: remove {lose}"))
+    return sorted(out)
 
 
 SECTIONS = ("@frame", "@palette", "@ramp", "@variant", "@anim", "@still")  # what parse reads; FONT_SECTIONS: export --font

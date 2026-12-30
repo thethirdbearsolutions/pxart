@@ -16,9 +16,9 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`check` now notes a second `@anim` line for the same group, or a second `@variant night` block, naming both lines
-  and which one wins.** Before, the earlier line's timing, or a night colour, silently didn't apply. For a dropped
-  setting it prints the `anim-set` command that keeps it; `--strict` fails the file (PX-99).
+- **`check` now notes a group with two `@anim` lines, two `@variant night` blocks, or a night key set twice, naming
+  the lines and which one wins.** Before, the earlier timing or colour silently didn't apply. For dropped timing it
+  prints the `anim-set` command that writes one line with every setting; `--strict` fails the file (PX-99).
 
 ## 2026-12-29
 

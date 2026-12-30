@@ -23,11 +23,12 @@ def test_the_tickets_file_is_noted_and_strict_fails_it(tmp_path, capsys):
     p.write_text(DUP)
     code, out = check(capsys, p)
     assert code == 0
-    assert (f"{p}: line 9: @anim walk repeats line 4's; pxart reads only the later one (ms=300), so line 4's ms=100 is "
-            "dropped; remove line 4 (check --strict fails on it)") in out
+    assert (f"{p}: line 9: @anim walk is on lines 4 and 9, and pxart reads only line 9's (ms=300), dropping line 4's "
+            f"ms=100: to write one line with every setting, pxart anim-set {p}:walk ms=300 (where the lines disagree, "
+            "on ms, that is line 9's value: give the one you meant) (check --strict fails on it)") in out
     code, out = check(capsys, "--strict", p)
     assert code == 1
-    assert f"FAIL {p}:9: E_DUP_SECTION: @anim walk repeats line 4's" in out
+    assert f"FAIL {p}:9: E_DUP_SECTION: @anim walk is on lines 4 and 9" in out
     assert f"ok   {p}" not in out and f"FAIL {p}: 2 frames" in out
 
 
@@ -35,9 +36,9 @@ def test_a_setting_only_the_earlier_line_has_gets_the_anim_set_that_keeps_it(tmp
     p = tmp_path / "d.px"
     p.write_text(DUP.replace("@anim walk ms=100", "@anim walk direction=pingpong repeat=2"))
     code, out = check(capsys, p)
-    assert "line 4's direction=pingpong repeat=2 are dropped: to keep them, pxart anim-set " in out
-    fix = f"pxart anim-set {p}:walk direction=pingpong repeat=2"
-    assert fix in out
+    assert "dropping line 4's direction=pingpong repeat=2: to write one line with every setting" in out
+    fix = f"pxart anim-set {p}:walk direction=pingpong repeat=2 ms=300"
+    assert fix + " (check --strict" in out  # nothing disagrees
     pxart.main(fix.split()[1:])
     capsys.readouterr()
     assert pxart.parse(p).anims["walk"] == {"direction": "pingpong", "repeat": 2, "ms": 300}
@@ -49,8 +50,8 @@ def test_two_identical_anim_lines_say_to_remove_one(tmp_path, capsys):
     p = tmp_path / "s.px"
     p.write_text(DUP.replace("ms=300", "ms=100"))
     code, out = check(capsys, p)
-    assert "line 9: @anim walk repeats line 4's; pxart reads only the later one (ms=100); remove line 4" in out
-    assert "dropped" not in out
+    assert "line 9: @anim walk is on lines 4 and 9, the same each time; one is enough: remove line 4" in out
+    assert "dropping" not in out
 
 
 def test_two_night_blocks_setting_one_key_differently(tmp_path, capsys):
@@ -59,12 +60,13 @@ def test_two_night_blocks_setting_one_key_differently(tmp_path, capsys):
                  "@variant night\no #333333\nw #222222\n\n@frame a\now\n")
     code, out = check(capsys, p)
     assert code == 0
-    assert ("line 8: @variant night repeats line 4's; the two blocks are read as one night, and for 'o', set in both, "
-            "line 8's block wins (o #333333 over #111111): put its key lines under one @variant night") in out
+    assert ("line 8: @variant night is on lines 4 and 8, and pxart reads their key lines as one night: put them under "
+            "one @variant night") in out
+    assert "line 9: @variant night sets 'o' on lines 5 and 9, and line 9's #333333 wins over #111111" in out
     assert "'w'" not in out  # the same color in both: nothing lost
     assert pxart.parse(p).variants["night"]["o"] == pxart.hex2rgba("#333333")
     code, out = check(capsys, "--strict", p)
-    assert code == 1 and f"FAIL {p}:8: E_DUP_SECTION: @variant night repeats line 4's" in out
+    assert code == 1 and f"FAIL {p}:8: E_DUP_SECTION: @variant night is on lines 4 and 8" in out
 
 
 def test_night_blocks_with_no_key_in_common_still_say_they_read_as_one(tmp_path, capsys):
@@ -72,7 +74,8 @@ def test_night_blocks_with_no_key_in_common_still_say_they_read_as_one(tmp_path,
     p.write_text("pxart 1\no #000000\nw #ffffff\n@variant night\no #111111\n\n@variant night\nw #222222\n\n"
                  "@frame a\now\n")
     code, out = check(capsys, p)
-    assert "line 7: @variant night repeats line 4's; the two blocks are read as one night: put its key lines" in out
+    assert "line 7: @variant night is on lines 4 and 7, and pxart reads their key lines as one night" in out
+    assert "sets" not in out
 
 
 def test_a_palette_files_repeated_variant(tmp_path, capsys):
@@ -80,7 +83,7 @@ def test_a_palette_files_repeated_variant(tmp_path, capsys):
     p.write_text("pxart 1\no #000000\n@variant night\no #111111\n@variant night\no #222222\n")
     code, out = check(capsys, p)
     assert code == 0 and out.splitlines()[0] == f"ok   {p}: palette file, 1 key(s), variants night"
-    assert f"{p}: line 5: @variant night repeats line 3's" in out and "(check --strict fails on it)" in out
+    assert f"{p}: line 5: @variant night is on lines 3 and 5" in out and "(check --strict fails on it)" in out
     code, out = check(capsys, "--strict", p)
     assert code == 1 and f"FAIL {p}:5: E_DUP_SECTION" in out and f"ok   {p}" not in out
 
@@ -89,7 +92,7 @@ def test_a_repeated_still_line(tmp_path, capsys):
     p = tmp_path / "ui.px"
     p.write_text("pxart 1\no #000000\n@still ui\n@still ui\n@frame ui/0\no\n@frame ui/1\n.\n")
     code, out = check(capsys, p)
-    assert "line 4: @still ui repeats line 3's; one is enough: remove line 4" in out
+    assert "line 4: @still ui is on lines 3 and 4; one is enough: remove line 3" in out
 
 
 def test_different_groups_and_variants_are_not_repeats(tmp_path, capsys):
@@ -98,3 +101,27 @@ def test_different_groups_and_variants_are_not_repeats(tmp_path, capsys):
                  "@anim walk ms=100\n@anim run ms=80\n@frame walk/0\no\n@frame run/0\no\n")
     code, out = check(capsys, "--strict", p)
     assert code == 0 and "repeats" not in out
+
+
+def test_three_anim_lines_make_one_note_naming_every_line_and_the_fix_merges_them(tmp_path, capsys):
+    p = tmp_path / "torch.px"
+    p.write_text("pxart 1\no #000000\n@anim burn ms=120\n@anim burn direction=pingpong\n@anim burn ms=80 pivot=0,0\n"
+                 "@frame burn/0\no\n@frame burn/1\n.\n")
+    code, out = check(capsys, p)
+    notes = [l for l in out.splitlines() if "@anim burn" in l]
+    assert len(notes) == 1
+    assert ("line 5: @anim burn is on lines 3, 4 and 5, and pxart reads only line 5's (ms=80 pivot=0,0), dropping line "
+            "3's ms=120; line 4's direction=pingpong") in notes[0]
+    pxart.main(["anim-set", f"{p}:burn", "direction=pingpong", "ms=80", "pivot=0,0"])
+    capsys.readouterr()
+    assert p.read_text().count("@anim burn") == 1
+    assert check(capsys, "--strict", p)[0] == 0
+
+
+def test_a_key_set_twice_in_one_variant_block(tmp_path, capsys):
+    p = tmp_path / "k.px"
+    p.write_text("pxart 1\no #000000\n@variant night\no #111111\no #222222\n\n@frame a\no\n")
+    code, out = check(capsys, p)
+    assert "line 5: @variant night sets 'o' on lines 4 and 5, and line 5's #222222 wins over #111111" in out
+    assert "is on lines" not in out
+    assert check(capsys, "--strict", p)[0] == 1
