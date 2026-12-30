@@ -5431,7 +5431,8 @@ def cmd_check(a):
                     bad_base = base_variant_said(pdoc, path)
                     lost = [f"line {n}: {text!r} names a group with no frames; remove the line or add frames to it"
                             for text, n in orphans(pdoc)]  # as for a file with frames, below
-                    lost += [f"line {n}: {text}" for n, text in repeated_sections(pdoc, path)]
+                    lost = [t for _, t in sorted([(n or 0, t) for t, (_, n) in zip(lost, orphans(pdoc))]
+                                                 + [(n, f"line {n}: {text}") for n, text in repeated_sections(pdoc, path)])]
                     if a.strict:
                         for text, n in orphans(pdoc):
                             print(f"FAIL {path}:{n}: E_SELECT: {text!r} names a group with no frames; remove the "
@@ -5571,7 +5572,8 @@ def cmd_check(a):
                         print(f"FAIL {path}:{n}: E_SELECT: {msg}")
                     else:
                         notes.append(f"line {n}: {msg} (check --strict fails on it)")
-                for n, msg in repeated_sections(doc, path):  # a timing or night color that silently doesn't apply
+                chosen = None if not sel else {f.group for it in its if (f := it.frame)} | {"*"}  # FILE:run: run's
+                for n, msg in repeated_sections(doc, path, chosen):  # a timing or night color that silently doesn't apply
                     if a.strict:
                         failed = promoted = True
                         print(f"FAIL {path}:{n}: E_DUP_SECTION: {msg}")
@@ -6746,8 +6748,8 @@ def orphans(doc):
         [(f"@still {g}", doc.at.get(("still", g))) for g in doc.stills if g != "*" and g not in have]
 
 
-def repeated_sections(doc, path):
-    """check's notes on a repeated @anim G / @still G / @variant NAME line, and on a key a variant sets twice in other
+def repeated_sections(doc, path, groups=None):
+    """`groups`: the @anim/@still groups to say anything of (a selector's), None for all. check's notes on a repeated @anim G / @still G / @variant NAME line, and on a key a variant sets twice in other
     colors (PX-99): [(line number, text)], at the line that wins. pxart reads only a group's last @anim line, its
     settings alone; a variant's blocks read as one, a key's last line winning; a second @still does nothing."""
     out = []
@@ -6757,7 +6759,9 @@ def repeated_sections(doc, path):
 
     for (kind, *name), seen in getattr(doc, "said", {}).items():
         lines = [n for n, _ in seen]
-        if len(seen) < 2:
+        if len(seen) < 2 or kind in ("variant", "vkey") and name[0] == "base":  # E_BAD_ID says base's never draw
+            continue
+        if kind in ("anim", "still") and groups is not None and name[0] not in groups:
             continue
         def both(ns):
             return ", ".join(map(str, ns[:-1])) + f" and {ns[-1]}" if len(ns) > 1 else str(ns[0])
@@ -6769,7 +6773,15 @@ def repeated_sections(doc, path):
             dropped = [(n, {k: v for k, v in a.items() if v is not None and now.get(k) != v}) for n, a in seen[:-1]]
             dropped = [(n, d) for n, d in dropped if d]
             if not dropped:
-                out.append((last, f"@anim {name[0]} is on lines {at}, the same each time; one is enough: remove {lose}"))
+                same = all(fmt(a) == fmt(now) for _, a in seen)
+                out.append((last, f"@anim {name[0]} is on lines {at}, " + (
+                    "the same each time" if same else f"and line {last}'s, which pxart reads, sets all that "
+                    + ("the others set" if len(lines) > 2 else f"line {lines[0]} sets")) + f"; one is enough: remove {lose}"))
+                continue
+            if not doc.frames:  # a palette file: nothing plays it, and anim-set wants frames
+                out.append((last, f"@anim {name[0]} is on lines {at}, and pxart reads only line {last}'s ("
+                                  + (fmt(now) or "no settings") + f"); a palette file has no frames to play it: remove "
+                                  f"line{'s' * (len(lines) > 1)} {at}"))
                 continue
             keep = {}  # every setting a line gives, the last line's winning: what pxart reads now, plus what it drops
             for _, a in seen:

@@ -125,3 +125,45 @@ def test_a_key_set_twice_in_one_variant_block(tmp_path, capsys):
     assert "line 5: @variant night sets 'o' on lines 4 and 5, and line 5's #222222 wins over #111111" in out
     assert "is on lines" not in out
     assert check(capsys, "--strict", p)[0] == 1
+
+
+def test_a_palette_files_repeated_anim_says_remove_not_an_anim_set_that_would_fail(tmp_path, capsys):
+    p = tmp_path / "pa.px"
+    p.write_text("pxart 1\no #000000\n@variant night\no #111111\n@anim o ms=1\n@anim o ms=2\n@variant night\n"
+                 "o #222222\n")
+    code, out = check(capsys, p)
+    assert "anim-set" not in out
+    assert "line 6: @anim o is on lines 5 and 6, and pxart reads only line 6's (ms=2); a palette file has no frames" in out
+    lines = [int(l.split("line ")[1].split(":")[0]) for l in out.splitlines()[1:]]
+    assert lines == sorted(lines)  # notes in line order
+
+
+def test_a_later_line_that_adds_settings_isnt_called_the_same(tmp_path, capsys):
+    p = tmp_path / "s.px"
+    p.write_text(DUP.replace("@anim walk ms=100", "@anim walk"))
+    code, out = check(capsys, p)
+    assert ("line 9: @anim walk is on lines 4 and 9, and line 9's, which pxart reads, sets all that line 4 sets; one is "
+            "enough: remove line 4") in out
+    assert "same each time" not in out
+
+
+def test_a_selector_says_nothing_of_another_groups_repeat(tmp_path, capsys):
+    p = tmp_path / "w.px"
+    p.write_text("pxart 1\no #000000\n@anim walk ms=1\n@anim walk ms=2\n@frame walk/0\no\n@frame run/0\no\n")
+    assert check(capsys, "--strict", f"{p}:run")[0] == 0
+    code, out = check(capsys, "--strict", f"{p}:walk")
+    assert code == 1 and "E_DUP_SECTION: @anim walk" in out
+
+
+def test_a_repeated_variant_base_is_left_to_its_bad_id(tmp_path, capsys):
+    p = tmp_path / "b.px"
+    p.write_text("pxart 1\no #000000\n@variant base\no #111111\n@variant base\no #222222\n@frame a\no\n")
+    code, out = check(capsys, p)
+    assert code == 1 and "E_BAD_ID" in out and "E_DUP_SECTION" not in out and "wins" not in out
+
+
+def test_crlf_line_numbers(tmp_path, capsys):
+    p = tmp_path / "c.px"
+    p.write_bytes(DUP.replace("\n", "\r\n").encode())
+    code, out = check(capsys, p)
+    assert "line 9: @anim walk is on lines 4 and 9" in out
