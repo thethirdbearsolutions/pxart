@@ -48,8 +48,9 @@ def test_frames_is_still_a_near_miss_for_frame(tmp_path, capsys, monkeypatch):
     assert code == 0 and "@frames walk/1 isn't a section pxart reads (did you mean @frame?)" in out
 
 
-@pytest.mark.parametrize("line", ["@frameset 0 1", "@rampart 3", "@animal cat", "@stillframe idle", "@variantset a",
-                                  "@keyframes 0 2", "@subframe a", "@reanim x", "@nightvariant n", "@basepalette p"])
+@pytest.mark.parametrize("line", ["@frameset 0 1", "@rampart 3", "@stillframe idle", "@variantset a", "@keyframes 0 2",
+                                  "@subframe a", "@nightvariant n", "@basepalette p", "@keyframe2 x", "@frameset2 y",
+                                  "@animator a", "@anim_events e"])
 def test_a_known_name_with_another_word_after_it_is_a_games_own(tmp_path, capsys, monkeypatch, line):
     monkeypatch.chdir(tmp_path)
     pathlib.Path("w.px").write_text(WALK.format(line=line))
@@ -80,3 +81,25 @@ def test_the_warning_on_a_section_with_no_lines_under_it_says_it(tmp_path, capsy
     pathlib.Path("w.px").write_text(WALK.format(line="@animation walk ms=120"))
     code, out = run(capsys, "render", "w.px", "-o", "w.png")
     assert "doesn't read it (an edit leaves it as written)" in out
+
+
+@pytest.mark.parametrize("word,meant", [
+    ("@framess", "@frame"), ("@rampss", "@ramp"), ("@variantss", "@variant"), ("@stillll", "@still"),
+    ("@animms", "@anim"), ("@framesz", "@frame"), ("@ffframe", "@frame"), ("@aaanim", "@anim"), ("@frames2", "@frame"),
+    ("@anim_ms", "@anim"), ("@animaton", "@anim"), ("@aniamtion", "@anim"), ("@animtions", "@anim"),
+    ("@animationn", "@anim"), ("@animates", "@anim"),
+])
+def test_doubled_letters_and_long_form_typos_are_still_near_misses(word, meant):
+    assert pxart.near_sections(word)[0] == meant
+
+
+def test_a_doubled_letter_section_still_warns_and_points_a_missing_frame_at_it(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    pathlib.Path("w.px").write_text(WALK.format(line="@anim walk ms=90").replace("@frame walk/1", "@framess walk/1"))
+    code, out = run(capsys, "render", "w.px", "-o", "w.png")
+    assert code == 0 and "@framess walk/1 isn't a section pxart reads (did you mean @frame?)" in out
+
+
+@pytest.mark.parametrize("word", ["@framepalette", "@stillanim", "@animframe", "@fontation"])
+def test_two_known_names_together_or_a_long_ending_of_another_name_are_not_near_misses(word):
+    assert pxart.near_sections(word) == []

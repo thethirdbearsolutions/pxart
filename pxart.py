@@ -6878,28 +6878,39 @@ def is_section_word(word):
     return bool(re.fullmatch(r"@\w+", word)) and word not in SECTIONS + FONT_SECTIONS
 
 
-LONGHAND = ("s", "es", "ed", "ing", "ate", "ated", "ating", "ation", "ations")  # @frames, @animation(s), @kerning
+LONGHAND = ("s", "es", "ed", "ing")  # a known name, longer: @frames, @kerning
+LONG_ANIM = ("ate", "ates", "ated", "ating", "ation", "ations")  # @anim's own long forms: @animation, @animated
+LONG_NAMES = {"animation": "@anim", "animations": "@anim"}  # long forms difflib also matches, so @animaton is near
 
 
 def near_sections(word):
     """The known sections `word` may be a typo for, nearest first, at most two: by name, case aside (the shared @
     doesn't count, so @flicker is near nothing). A known name with a plural or long-hand ending is one (@animation,
-    @variants); a known name with another word before or after it is a game's own, not a typo (@frameset, @rampart,
-    @keyframes, @subframe, @nightvariant) (PX-100)."""
+    @variants), as is a typo of a long form (@animaton). A known name with another word of 3 or more letters before or
+    after it is a game's own, not a typo (@frameset, @rampart, @keyframes, @subframe2, @nightvariant), while a doubled
+    letter (@framess, @ffframe) is still a typo (PX-100)."""
     names = {w[1:]: w for w in SECTIONS + FONT_SECTIONS}
     name = word[1:].lower()
-    for k in names:  # another word before it: a 1-letter lead is a typo (@aanim), 2 or more a word (@reanim)
-        at = name.rfind(k)
-        if at > 1 and (name[at + len(k):] == "" or name[at + len(k):] in LONGHAND):
-            return []
-    heads = sorted((k for k in names if name.startswith(k) and name != k), key=len, reverse=True)
-    if heads:
-        tail = name[len(heads[0]):]
-        if tail in LONGHAND:
-            return [names[heads[0]]]
-        if len(tail) > 1:
-            return []
-    return [names[m] for m in difflib.get_close_matches(name, names, n=2, cutoff=0.7)]
+    core = re.sub(r"[\d_-]+$", "", name)  # @keyframe2: the trailing number aside
+
+    def is_word(part):
+        part = part.strip("_-")
+        return len(part) >= 3 and part.isalpha() and len(set(part)) > 1
+
+    for k in names:
+        if name != k and name.startswith(k) and name[len(k):] in LONGHAND + (LONG_ANIM if k == "anim" else ()):
+            return [names[k]]
+    if difflib.get_close_matches(name, LONG_NAMES, n=1, cutoff=0.85):  # @animaton, @animationn: a long form's typo
+        return ["@anim"]
+    for k in names:
+        ends = LONGHAND + (LONG_ANIM if k == "anim" else ())
+        if core.startswith(k) and core != k and core[len(k):] not in ends and is_word(core[len(k):]):
+            return []  # @frameset, @rampart, @stillframe
+        at = core.rfind(k)
+        if at > 0 and (core[at + len(k):] in ("",) + ends) and is_word(core[:at]):
+            return []  # @keyframes, @subframe, @nightvariant
+    pool = {**names, **LONG_NAMES}
+    return list(dict.fromkeys(pool[m] for m in difflib.get_close_matches(name, pool, n=3, cutoff=0.7)))[:2]
 
 
 def said_section(word, n, failed=False):
