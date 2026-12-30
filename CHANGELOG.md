@@ -20,6 +20,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   other commands warn at that line.** A game's own `@frameset` or `@rampart` no longer gets a did-you-mean or a
   warning (PX-100).
 
+- **`check` now notes a group with two `@anim` lines, two `@variant night` blocks, or a night key set twice, naming
+  the lines and which one wins.** Before, the earlier timing or colour silently didn't apply. For dropped timing it
+  prints the `anim-set` command that writes one line with every setting; `--strict` fails the file (PX-99).
+
 ## 2026-12-29
 
 ### Fixed
