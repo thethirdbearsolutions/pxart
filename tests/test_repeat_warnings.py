@@ -99,3 +99,13 @@ def test_the_same_color_twice_says_nothing(tmp_path, monkeypatch, capsys):
     assert "palette pal.px" not in out
     code, out = run(capsys, "render", "torch.px", "--variant", "night", "-o", "r.png")
     assert "WARNING" not in out
+
+
+def test_a_sprite_that_never_draws_the_key_hears_nothing(tmp_path, monkeypatch, capsys):
+    files(tmp_path, monkeypatch, torch=TORCH.replace(".w.\nkwk", "...\nkkk").replace("w..\nkwk", "k..\nkkk"))
+    code, out = run(capsys, "check", "torch.px")
+    assert "palette pal.px" not in out
+    code, out = run(capsys, "check", "--strict", "torch.px")
+    assert "E_DUP_SECTION: @variant" not in out
+    code, out = run(capsys, "render", "torch.px", "--variant", "night", "-o", "r.png")
+    assert "@variant night" not in out

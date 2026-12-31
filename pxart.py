@@ -1877,11 +1877,12 @@ def vkey_repeats(doc):
 
 def drawn_repeats(doc, variant=None):
     """vkey_repeats of doc's own and of its imports whose winning color is the one doc draws in that variant (a key the
-    sprite's own variant or a later import sets again is drawn from there, so that repeat changes nothing): (path, v,
-    key, seen). `variant` None: every variant's."""
+    sprite's own variant or a later import sets again is drawn from there, so that repeat changes nothing), and, in a
+    file with frames, that a frame draws: (path, v, key, seen). `variant` None: every variant's."""
     out = []
+    used = set("".join(r for f in doc.frames for r in f.grid)) if doc.frames else None
     for p, v, k, seen in vkey_repeats(doc) + doc.imported_repeats:
-        if variant is not None and v != variant:
+        if variant is not None and v != variant or used is not None and k not in used:
             continue
         try:
             got = doc.resolved(v).get(k)
