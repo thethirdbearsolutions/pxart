@@ -20,6 +20,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   colour twice and they use only the later line.** The warning is at the unused line and names the one used. A
   sprite's `check` also notes a colour its palette file's variant sets twice; `--strict` fails it (PX-101).
 
+- **`check` now notes a game's own section with a hyphen or dot in its name, such as `@hit-box`, as it does any other
+  section pxart doesn't read.** When such a section sits above the palette, the first unknown-key error names its
+  line and says to move it below the palette (PX-102).
+
 ## 2026-12-30
 
 ### Fixed
