@@ -24,7 +24,7 @@ SPRITE = "pxart 1\n. transparent\nk #000000\nw #ffffff\n{sec}\n@frame a\nkw\nwk\
 
 
 def test_a_hyphenated_section_is_noted_by_plain_check(tmp_path, capsys):
-    for sec in ("@hit-box 2 4 12 12", "@frame-events", "@anim-set", "@hit.box 1", "@-hitbox", "@hit:box", "@"):
+    for sec in ("@hit-box 2 4 12 12", "@frame-events", "@anim-set", "@hit.box 1", "@-hitbox", "@hit:box"):
         p = tmp_path / "h.px"
         p.write_text(SPRITE.format(sec=sec))
         code, out = run(capsys, "check", p)
@@ -75,7 +75,7 @@ def test_a_section_below_the_palette_changes_nothing(tmp_path, capsys):
 
 
 def test_odd_names_above_the_palette_get_the_hint_too(tmp_path, capsys):
-    for word in ("@hit.box", "@-hitbox", "@"):
+    for word in ("@hit.box", "@-hitbox"):
         p = tmp_path / "o.px"
         p.write_text(f"pxart 1\n{word} 1 2\nk #000000\n@frame a\nkk\n")
         code, out = run(capsys, "check", p)
