@@ -17,11 +17,11 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 ### Fixed
 
 - **When a file has two `@anim` lines for one animation, or sets one variant colour twice, `anim`, `render` and
-  `sheet` now warn instead of silently using only the later line.** Their output is unchanged; the warning names
-  both lines. A sprite's `check` also notes a colour its palette file sets twice; `--strict` fails it (PX-101).
+  `sheet` now warn instead of silently using only the later line.** Output is unchanged. `check` already noted
+  these; a sprite's `check` now also notes a colour its palette file sets twice (PX-101).
 
 - **`check` now notes a game's own section with a hyphen or dot in its name, such as `@hit-box`, which it used to
-  pass silently (`--strict` already failed it).** A section above the palette swallows the colour lines under it;
+  pass silently (`--strict` already failed it).** Any section above the palette swallows the colour lines under it;
   the first of the unknown-key errors that follow now names that section's line (PX-102).
 
 ## 2026-12-30
