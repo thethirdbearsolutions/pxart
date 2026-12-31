@@ -29,10 +29,10 @@ def files(tmp_path, monkeypatch, pal=PAL, torch=TORCH):
 
 def test_anim_warns_at_the_dropped_anim_line_naming_the_one_that_plays(tmp_path, monkeypatch, capsys):
     files(tmp_path, monkeypatch)
-    code, out = run(capsys, "anim", "torch.px:burn")
+    code, out = run(capsys, "anim", "torch.px:burn")  # the ticket's FILE:group form
     assert code == 0
     assert ("WARNING: torch.px: line 3: @anim burn's repeat=0 ms=120 doesn't play: line 4's @anim burn replaces it, "
-            "so this plays ms=200 (one line with every setting, line 4's where they disagree: "
+            "so this plays ms=200 (one line with every setting, the later value where lines disagree: "
             "pxart anim-set torch.px:burn repeat=0 ms=200)") in out
     assert "200ms" in out  # and it still plays, as before
 
@@ -80,7 +80,7 @@ def test_a_sprites_check_notes_its_palette_files_repeated_key(tmp_path, monkeypa
             "(check --strict fails on it)") in out
     code, out = run(capsys, "check", "--strict", "torch.px")
     assert code == 1
-    assert "FAIL pal.px:8: E_DUP_SECTION: @variant night sets 'w' on lines 6 and 8" in out
+    assert "FAIL torch.px: E_DUP_SECTION: palette pal.px line 8: @variant night sets 'w' on lines 6 and 8" in out
     assert "ok   torch.px" not in out
 
 
@@ -90,7 +90,7 @@ def test_a_palette_file_importing_one_notes_it_too(tmp_path, monkeypatch, capsys
     code, out = run(capsys, "check", "outer.px")
     assert code == 0 and "outer.px: palette pal.px line 8: @variant night sets 'w' on lines 6 and 8" in out
     code, out = run(capsys, "check", "--strict", "outer.px")
-    assert code == 1 and "FAIL pal.px:8: E_DUP_SECTION" in out
+    assert code == 1 and "FAIL outer.px: E_DUP_SECTION: palette pal.px line 8" in out
 
 
 def test_the_same_color_twice_says_nothing(tmp_path, monkeypatch, capsys):
@@ -109,3 +109,38 @@ def test_a_sprite_that_never_draws_the_key_hears_nothing(tmp_path, monkeypatch, 
     assert "E_DUP_SECTION: @variant" not in out
     code, out = run(capsys, "render", "torch.px", "--variant", "night", "-o", "r.png")
     assert "@variant night" not in out
+
+
+def test_a_selection_that_never_draws_the_key_hears_nothing(tmp_path, monkeypatch, capsys):
+    files(tmp_path, monkeypatch, torch="pxart 1\n@palette pal.px\n@frame a/0\nkw\n@frame b/0\nkk\n")
+    code, out = run(capsys, "render", "torch.px:b/0", "--variant", "night", "-o", "r.png")
+    assert code == 0 and "@variant night" not in out
+    code, out = run(capsys, "check", "--strict", "torch.px:b")
+    assert code == 0 and "E_DUP_SECTION" not in out
+    code, out = run(capsys, "render", "torch.px:a/0", "--variant", "night", "-o", "r.png")
+    assert "line 6: @variant night sets 'w'" in out
+
+
+def test_three_anim_lines_credit_no_line_with_a_value_it_lacks(tmp_path, monkeypatch, capsys):
+    files(tmp_path, monkeypatch, torch=TORCH.replace("@anim burn ms=120 repeat=0\n@anim burn ms=200\n",
+                                                     "@anim burn ms=100\n@anim burn ms=150\n@anim burn repeat=0\n"))
+    code, out = run(capsys, "anim", "torch.px:burn")
+    assert "WARNING: torch.px: line 3: @anim burn's ms=100 doesn't play" in out
+    assert "WARNING: torch.px: line 4: @anim burn's ms=150 doesn't play" in out
+    assert "the later value where lines disagree: pxart anim-set torch.px:burn repeat=0 ms=150)" in out
+
+
+def test_a_color_set_back_again_is_not_listed_as_beaten_by_itself(tmp_path, monkeypatch, capsys):
+    files(tmp_path, monkeypatch, pal=PAL + "w #886600\n")
+    (tmp_path / "pal.px").write_text(PAL.replace("@variant night\nw #ffee88\n", "@variant night\nw #ffee88\nw #886600\n"))
+    code, out = run(capsys, "check", "torch.px")
+    assert "line 9's #886600 wins over #ffee88, so" in out
+
+
+def test_a_folder_strict_check_names_each_sprite(tmp_path, monkeypatch, capsys):
+    files(tmp_path, monkeypatch)
+    (tmp_path / "lamp.px").write_text(TORCH)
+    code, out = run(capsys, "check", "--strict", ".")
+    assert code == 1
+    for f in ("torch.px", "lamp.px"):
+        assert f"FAIL {f}: E_DUP_SECTION: palette pal.px line 8" in out

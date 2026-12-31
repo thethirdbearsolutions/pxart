@@ -1716,7 +1716,7 @@ class Doc:
         the variant's color."""
         pal = self.resolved(variant)
         warn_half(self, variant)
-        warn_vrepeat(self, variant)
+        warn_vrepeat(self, variant, f)
         if pick:
             pal.update({k: self.slot_color(k, i, variant) for k, i in pick.items() if k in self.slots()})
         w, h = f.size
@@ -1875,12 +1875,13 @@ def vkey_repeats(doc):
             if not all(same_key(c, seen[-1][1]) for _, c in seen)]
 
 
-def drawn_repeats(doc, variant=None):
+def drawn_repeats(doc, variant=None, frames=None):
     """vkey_repeats of doc's own and of its imports whose winning color is the one doc draws in that variant (a key the
     sprite's own variant or a later import sets again is drawn from there, so that repeat changes nothing), and, in a
-    file with frames, that a frame draws: (path, v, key, seen). `variant` None: every variant's."""
+    file with frames, that a frame draws (of `frames`, a selection's, else all): (path, v, key, seen). `variant` None:
+    every variant's."""
     out = []
-    used = set("".join(r for f in doc.frames for r in f.grid)) if doc.frames else None
+    used = set("".join(r for f in (doc.frames if frames is None else frames) for r in f.grid)) if doc.frames else None
     for p, v, k, seen in vkey_repeats(doc) + doc.imported_repeats:
         if variant is not None and v != variant or used is not None and k not in used:
             continue
@@ -1893,32 +1894,30 @@ def drawn_repeats(doc, variant=None):
     return out
 
 
-def imported_repeated(doc):
+def imported_repeated(doc, frames=None):
     """check's notes, on a sprite, on a key its palette file's variant sets twice (drawn_repeats, imports only):
     (palette path, line, text); a note says f"palette {shown_from(doc, path)} line {n}: {text}"."""
     own = doc.path.resolve() if doc.path else None
     out = []
-    for p, v, k, seen in drawn_repeats(doc):
+    for p, v, k, seen in drawn_repeats(doc, frames=frames):
         if p == own:
             continue
         ns = [n for n, _ in seen]
         at = ", ".join(map(str, ns[:-1])) + f" and {ns[-1]}"
         out.append((p, ns[-1], f"@variant {v} sets {k!r} on lines {at}, "
                     f"and line {ns[-1]}'s {fmt_color(seen[-1][1])} wins over "
-                    f"{' and '.join(dict.fromkeys(fmt_color(c) for _, c in seen[:-1]))}, so this file's {v} draws "
+                    f"{' and '.join(dict.fromkeys(fmt_color(c) for _, c in seen[:-1] if not same_key(c, seen[-1][1])))}, "
+                    f"so this file's {v} draws "
                     f"{k!r} in it: keep the line with the color you mean"))
     return out
 
 
-def warn_vrepeat(d, name):
+def warn_vrepeat(d, name, frame=None):
     """Drawing d in variant `name`: a WARNING (once per file and line a run) at each line of a key the variant sets
     again later in another color (drawn_repeats), naming the line whose color is drawn."""
     if not name or name == "base" or d is None or d.path is None:
         return
-    if ("vrepeat", d.path.resolve(), name) in WARNED:  # Doc.image calls this per frame
-        return
-    WARNED.add(("vrepeat", d.path.resolve(), name))
-    for p, v, k, seen in drawn_repeats(d, name):
+    for p, v, k, seen in drawn_repeats(d, name, None if frame is None else [frame]):  # the frame drawn's keys
         last, won = seen[-1]
         for n, c in seen[:-1]:
             if ("vline", p, n) in WARNED or same_key(c, won):
@@ -1950,7 +1949,7 @@ def warn_anim_repeat(doc, groups):
             WARNED.add(("anim", doc.path.resolve(), n))
             print(f"WARNING: {doc.path}: line {n}: @anim {g}'s {anim_settings(d)} doesn't play: line {last}'s "
                   f"@anim {g} replaces it, so this plays {anim_settings(now) or 'with no settings'}"
-                  f" (one line with every setting, line {last}'s where they disagree: "
+                  " (one line with every setting, the later value where lines disagree: "
                   + shlex.join(["pxart", "anim-set", f"{doc.path}:{g}"] + anim_settings(keep).split()) + ")")
 
 
@@ -5542,7 +5541,7 @@ def cmd_check(a):
                         for n, text in repeated_sections(pdoc, path):
                             print(f"FAIL {path}:{n}: E_DUP_SECTION: {text}")
                         for p, n, text in imported_repeated(pdoc):
-                            print(f"FAIL {shown_from(pdoc, p)}:{n}: E_DUP_SECTION: {text}")
+                            print(f"FAIL {path}: E_DUP_SECTION: palette {shown_from(pdoc, p)} line {n}: {text}")
                     if bad_base:  # one FAIL line, not an 'ok' line listing base as a variant above it
                         failed = True
                         print(f"FAIL {bad_base}")
@@ -5683,10 +5682,10 @@ def cmd_check(a):
                         print(f"FAIL {path}:{n}: E_DUP_SECTION: {msg}")
                     else:
                         notes.append(f"line {n}: {msg} (check --strict fails on it)")
-                for p, n, msg in imported_repeated(doc):  # the import's night color this sprite draws (PX-101)
+                for p, n, msg in imported_repeated(doc, None if not sel else [it.frame for it in its if it.frame]):  # the import's night color this sprite draws (PX-101)
                     if a.strict:
                         failed = promoted = True
-                        print(f"FAIL {shown_from(doc, p)}:{n}: E_DUP_SECTION: {msg}")
+                        print(f"FAIL {path}: E_DUP_SECTION: palette {shown_from(doc, p)} line {n}: {msg}")
                     else:
                         notes.append(f"palette {shown_from(doc, p)} line {n}: {msg} (check --strict fails on it)")
                 picked = {id(it.frame) for it in its if it.frame}
@@ -6913,7 +6912,7 @@ def repeated_sections(doc, path, groups=None):
             if all(same_key(c, colors[-1]) for c in colors):
                 continue  # the same color again: nothing lost
             out.append((last, f"@variant {v} sets {k!r} on lines {at}, and line {last}'s {fmt_color(colors[-1])} "
-                              f"wins over {' and '.join(dict.fromkeys(fmt_color(c) for c in colors[:-1]))}: "
+                              f"wins over {' and '.join(dict.fromkeys(fmt_color(c) for c in colors[:-1] if not same_key(c, colors[-1])))}: "
                               f"keep the line with the color you mean"))
         else:
             out.append((last, f"@still {name[0]} is on lines {at}; one is enough: remove {lose}"))

@@ -289,8 +289,9 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   night` line, or a key a variant sets twice in other colors, naming the lines and which wins (`--strict` fails it as
   `E_DUP_SECTION`: pxart reads only a group's last `@anim` line, dropping the others' settings, and gives the `anim-set`
   that writes one line with them all; a variant's blocks read as one, a key's last line winning; a sprite's `check` also
-  notes a key its palette file's variant sets twice, when the sprite draws that color, and `anim`, `render` and `sheet`
-  print a `WARNING` at each line whose timing or variant color they don't use, naming the line they do), an `ms=` on a frame in no animation (top-level or
+  notes a key its palette file's variant sets twice, when the sprite draws that color; `anim` prints a `WARNING` at
+  each `@anim` line whose timing it doesn't use, and `anim`, `render` and `sheet` at each variant color line they
+  don't draw, naming the line they do), an `ms=` on a frame in no animation (top-level or
   `@still`, which nothing plays; `anim-set` says so too, and both print how to make it play), and neighbour frames of
   an animation that draw the same in every variant
   (`idle/1 and idle/2 are identical`, the wrap from last to first too when it loops: a

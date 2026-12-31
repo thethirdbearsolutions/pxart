@@ -18,7 +18,7 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 - **`anim`, `render` and `sheet` now warn, and still finish, when a file sets an `@anim` line's timing or a variant
   colour twice and they use only the later line.** The warning is at the unused line and names the one used. A
-  sprite's `check` also notes a colour its palette file's variant sets twice (PX-101).
+  sprite's `check` also notes a colour its palette file's variant sets twice; `--strict` fails it (PX-101).
 
 ## 2026-12-30
 
