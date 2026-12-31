@@ -6887,8 +6887,9 @@ def imported_sections(doc):
 
 
 def is_section_word(word):
-    """An unknown @section's first word: @ and a name (a bare @ isn't one), not one pxart or export --font reads."""
-    return bool(re.fullmatch(r"@\w[\w-]*", word)) and word not in SECTIONS + FONT_SECTIONS  # @hit-box too (PX-102)
+    """An unknown @section's first word: @ and anything after it (@hit-box, @hit.box, a bare @: the parser keeps each
+    as one, and --strict fails it), not one pxart or export --font reads (PX-102)."""
+    return bool(re.fullmatch(r"@\S*", word)) and word not in SECTIONS + FONT_SECTIONS
 
 
 LONGHAND = ("s", "es", "ed", "ing")  # a known name, longer: @frames, @kerning
