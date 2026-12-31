@@ -23930,8 +23930,9 @@ def test_help_all_does_not_grow(capsys):
     # 78753 with CHECKING saying a palette file's typo'd @section is noted on its sprites (PX-97), in a line.
     # 78849 with CHECKING saying every other command warns at a near-miss @section's line (PX-98), in a line.
     # 78983 with check's E_DUP_SECTION on a repeated @anim/@still/@variant line (PX-99), in a line and a code.
+    # 79089 with a palette file's repeated variant key on its sprites, and anim/render/sheet's WARNING at the line (PX-101).
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 78983
+    assert len(capsys.readouterr().out.encode()) <= 79089
 
 
 def test_help_says_each_shared_rule_once():
