@@ -2267,15 +2267,29 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                        "the variant whatever the slot" if mine else f"{' here' if k in doc.palette else ''}: give "
                        f"{k!r} a line of this file's own under @variant {name} (one color, or one per slot color)"),
                     doc.at.get(("vkey", name, k)) if mine else doc.at.get(("key", k)))
+    took, told = taken_keys(doc), []  # palette lines an unread section above the frames took (PX-102)
+
+    def took_hint(keys):
+        """The first error on a key such a section took names that section, once: '; line 2's @hitbox isn't ...'."""
+        hits = list(dict.fromkeys(took[k] for k in keys if k in took and k not in base and k not in (known or {})))
+        if not hits or told:
+            return ""
+        told.append(True)
+        return "".join(f"; {'' if w is None else f'palette {shown_from(doc, w)} '}line {n}'s {t}{said_near(t)} isn't "
+                       f"a section pxart reads, and it took the key lines under it "
+                       f"({' '.join(k for k, v in took.items() if v == (w, n, t))}): move it below the palette"
+                       for w, n, t in hits)
     if not pal_failed:
         for name, ks in doc.ramps.items():
             miss = [k for k in ks if k == "." or (k not in base and k not in (known or {}))]
             if miss:
-                err("E_UNKNOWN_KEY", f"@ramp {name} names {' '.join(map(repr, miss))}, "
+                hint = took_hint(miss)
+                err("E_UNKNOWN_KEY", f"@ramp {name} names {' '.join(map(repr, miss))}" + hint + (", "
                     + ("but '.' is transparent, not a tone" if miss == ["."] else
                        f"which {'is' if len(miss) == 1 else 'are'}n't in the palette: add "
                        f"{'it' if len(miss) == 1 else 'them'} with palette --add, or take "
-                       f"{'it' if len(miss) == 1 else 'them'} off the line"), doc.at.get(("ramp", name)))
+                       f"{'it' if len(miss) == 1 else 'them'} off the line") if not hint else ""),
+                    doc.at.get(("ramp", name)))
     if palette_only:
         if doc.frames:
             err("E_PALETTE_FILE", "a palette file can't contain grid rows", doc.frames[0].line)
@@ -2315,12 +2329,14 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                     f.row_lines[i], frame=f.id, row=i)
             bad = [] if pal_failed else [x for x, c in enumerate(r) if c not in pal]
             if bad:
-                err("E_UNKNOWN_KEY", f"keys {''.join(sorted(set(r[x] for x in bad)))!r} aren't in the palette",
+                miss = sorted(set(r[x] for x in bad))
+                err("E_UNKNOWN_KEY", f"keys {''.join(miss)!r} aren't in the palette" + took_hint(miss),
                     f.row_lines[i], frame=f.id, row=i, cols=bad)
     for name, over in ({} if pal_failed else doc.variants).items():
         for k in over:
             if k not in pal and k not in doc.shared_variants.get(name, {}):
-                err("E_VARIANT_KEY", f"@variant {name} sets {k!r}, which the base palette doesn't define")
+                err("E_VARIANT_KEY", f"@variant {name} sets {k!r}, which the base palette doesn't define"
+                    + took_hint([k]))
     if issues:
         raise PxError(issues)
     if _depth == 0:
@@ -6930,6 +6946,25 @@ def unknown_sections(doc):
             if is_section_word(text.split()[0] if text.strip() else "")]
 
 
+def taken_keys(doc):
+    """{key: (palette file's path or None for doc's own, line, section word)} for each key line that an unread section
+    took: under a section of doc's own above its first frame (a bare @ too), on a line whose value is a color, or under
+    one in a palette file doc imports. The earliest section that took a key is the one named (PX-102)."""
+    out, first = {}, min((f.line for f in doc.frames if f.line), default=None)
+    sec = None
+    for i, t in enumerate(doc.extensions):
+        n = doc.at.get(("ext", i))
+        if t.startswith("@"):
+            sec = (None, n, t.split()[0] if t.strip() else "@") if first is None or (n or 0) < first else None
+        elif sec and (m := PAL_RE.match(t.strip())) and m.group(1) != "." and key_value(m.group(2)) is not None:
+            out.setdefault(m.group(1), sec)
+    for p, n, t, ks in doc.imported_sections:
+        for k in ks:
+            if k != ".":
+                out.setdefault(k, (p, n, t.split()[0]))
+    return out
+
+
 def own_sections(doc):
     """(resolved path, line, text, keys the lines under it name) for each unknown @section line of doc's own."""
     out, path = [], doc.path.resolve() if doc.path else None
@@ -6983,8 +7018,9 @@ def imported_sections(doc):
 
 
 def is_section_word(word):
-    """An unknown @section's first word: @ and a name (a bare @ isn't one), not one pxart or export --font reads."""
-    return bool(re.fullmatch(r"@\w+", word)) and word not in SECTIONS + FONT_SECTIONS
+    """An unknown @section's first word: @ and a name of any characters (@hit-box, @hit.box: the parser keeps each as
+    one, and --strict fails it; a bare @ isn't one), not one pxart or export --font reads (PX-102)."""
+    return bool(re.fullmatch(r"@\S+", word)) and word not in SECTIONS + FONT_SECTIONS
 
 
 LONGHAND = ("s", "es", "ed", "ing")  # a known name, longer: @frames, @kerning
