@@ -2194,6 +2194,17 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
         err("E_NO_FRAMES", "no grid rows" + "".join(
             f"; line {n}'s {t}{said_near(t)} isn't a section pxart reads, so the rows under it are skipped with it"
             for n, t in took))
+    took = {k: (n, t.split()[0]) for p, n, t, ks in own_sections(doc) for k in ks if k != "."}  # key lines an unread section
+    told = []  # took above the palette: the first error on one of those keys names that line, once (PX-102)
+
+    def took_hint(keys):
+        hits = list(dict.fromkeys(took[k] for k in keys if k in took and k not in pal))
+        if not hits or told:
+            return ""
+        told.append(True)
+        return "".join(f"; line {n}'s {w}{said_near(w)} isn't a section pxart reads, and it took the key lines under "
+                       f"it ({' '.join(k for k, v in took.items() if v == (n, w))}): move it below the palette"
+                       for n, w in hits)
     for f in doc.frames:
         if not f.grid:
             nxt = min((g.line for g in doc.frames if g.line and f.line and g.line > f.line), default=None)
@@ -2218,12 +2229,14 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                     f.row_lines[i], frame=f.id, row=i)
             bad = [] if pal_failed else [x for x, c in enumerate(r) if c not in pal]
             if bad:
-                err("E_UNKNOWN_KEY", f"keys {''.join(sorted(set(r[x] for x in bad)))!r} aren't in the palette",
+                miss = sorted(set(r[x] for x in bad))
+                err("E_UNKNOWN_KEY", f"keys {''.join(miss)!r} aren't in the palette" + took_hint(miss),
                     f.row_lines[i], frame=f.id, row=i, cols=bad)
     for name, over in ({} if pal_failed else doc.variants).items():
         for k in over:
             if k not in pal and k not in doc.shared_variants.get(name, {}):
-                err("E_VARIANT_KEY", f"@variant {name} sets {k!r}, which the base palette doesn't define")
+                err("E_VARIANT_KEY", f"@variant {name} sets {k!r}, which the base palette doesn't define"
+                    + took_hint([k]))
     if issues:
         raise PxError(issues)
     if _depth == 0:
@@ -6875,7 +6888,7 @@ def imported_sections(doc):
 
 def is_section_word(word):
     """An unknown @section's first word: @ and a name (a bare @ isn't one), not one pxart or export --font reads."""
-    return bool(re.fullmatch(r"@\w+", word)) and word not in SECTIONS + FONT_SECTIONS
+    return bool(re.fullmatch(r"@\w[\w-]*", word)) and word not in SECTIONS + FONT_SECTIONS  # @hit-box too (PX-102)
 
 
 LONGHAND = ("s", "es", "ed", "ing")  # a known name, longer: @frames, @kerning
