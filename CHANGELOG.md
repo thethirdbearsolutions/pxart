@@ -18,7 +18,7 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 - **When a file has two `@anim` lines for one animation, or sets one variant colour twice, `anim`, `render` and
   `sheet` now warn instead of silently using only the later line.** Output is unchanged. `check` already noted
-  these; a sprite's `check` now also notes a colour its palette file sets twice (PX-101).
+  these; a sprite's `check` now also notes a colour its palette file sets twice, which `--strict` fails (PX-101).
 
 - **`check` now notes a game's own section with a hyphen or dot in its name, such as `@hit-box`, which it used to
   pass silently (`--strict` already failed it).** Any section above the palette swallows the colour lines under it;
