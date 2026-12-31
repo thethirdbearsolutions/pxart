@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2026-12-31
+
+### Fixed
+
+- **`anim`, `render` and `sheet` now warn, and still finish, when a file sets an `@anim` line's timing or a variant
+  colour twice and they use only the later line.** The warning is at the unused line and names the one used. A
+  sprite's `check` also notes a colour its palette file's variant sets twice; `--strict` fails it (PX-101).
+
 ## 2026-12-30
 
 ### Fixed
