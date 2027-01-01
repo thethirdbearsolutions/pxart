@@ -2004,7 +2004,7 @@ def warn_vrepeat(d, name, frame=None):
                   f"{last}'s: keep the line with the color you mean")
 
 
-def warn_anim_repeat(doc, groups):
+def warn_anim_repeat(doc, groups, keys=("direction", "repeat", "ms", "pivot"), verb="doesn't play"):
     """anim playing `groups` of doc: a WARNING (once per file and line a run) at each @anim line of theirs whose
     settings a later @anim line for the group drops, naming the line whose settings play and the anim-set command
     that keeps every setting."""
@@ -2019,18 +2019,20 @@ def warn_anim_repeat(doc, groups):
         for _, a in seen:
             keep.update({k: v for k, v in a.items() if v is not None})
         for n, a in seen[:-1]:
-            d = {k: v for k, v in a.items() if v is not None and now.get(k) != v}
+            d = {k: v for k, v in a.items() if v is not None and now.get(k) != v and k in keys}
             if not d or ("anim", doc.path.resolve(), n) in WARNED:
                 continue
             WARNED.add(("anim", doc.path.resolve(), n))
-            print(f"WARNING: {doc.path}: line {n}: @anim {g}'s {anim_settings(d)} doesn't play: line {last}'s "
-                  f"@anim {g} replaces it, so this plays {anim_settings(now) or 'with no settings'}"
+            print(f"WARNING: {doc.path}: line {n}: @anim {g}'s {anim_settings(d)} {verb}: line {last}'s "
+                  f"@anim {g} replaces it, so this " + ("plays" if verb == "doesn't play" else "writes")
+                  + f" {anim_settings(now) or 'with no settings'}"
                   " (one line with every setting, the later value where lines disagree: "
                   + shlex.join(["pxart", "anim-set", f"{doc.path}:{g}"] + anim_settings(keep).split()) + ")")
 
 
 def warn_pivot_drop(its):
-    """A command that lines frames up by pivot or writes pivots (sheet --align pivot, diff, export): a WARNING (once per
+    """A command that lines frames up by pivot or writes pivots (sheet --align pivot, onion, paste --align pivot,
+    export --frames/--aseprite): a WARNING (once per
     file and line a run, shared with warn_anim_repeat) at each @anim line of the frames' groups whose pivot a later
     @anim line for the group drops, since that pivot is then none of the frames' (PX-105)."""
     done = set()
@@ -2040,7 +2042,7 @@ def warn_pivot_drop(its):
             continue
         done.add((id(doc), f.group))
         g, seen = f.group, doc.said.get(("anim", f.group), [])
-        if len(seen) < 2:
+        if len(seen) < 2 or all(x.pivot is not None for x in doc.frames if x.group == g):  # each has its own: no loss
             continue
         last, now = seen[-1]
         keep = {}
@@ -8103,6 +8105,8 @@ def aligned(doc, frames, how, keys=None):
     drawing is the pixels of keys that draw (Doc.blanks), or of `keys` only, before the paste; shift reads them in their
     base colors. A frame that shows nothing has nothing to follow: E_BAD_ARG."""
     blank = doc.blanks()
+    if how == "pivot":  # it follows the pivots: one a repeated @anim line drops is none of theirs (PX-105)
+        warn_pivot_drop([Item(doc.label(f), None, 0, doc, f) for f in frames])
     if keys is not None:
         if how == "pivot":
             fail("E_BAD_ARG", "--keys picks the drawing that --align bbox, bottom or shift follows; --align pivot "
@@ -12529,9 +12533,10 @@ def cmd_export(a):
                                                        for doc, picked, _ in entries
                                                        for g, fs in doc.groups(picked).items()])
     wrote = []
-    if a.aseprite or a.tiled:  # they write each frame's duration too: every setting a repeated @anim line drops (PX-105)
+    if a.aseprite or a.tiled or a.indexed:  # they write timing too: each setting a repeated @anim line drops (PX-105)
+        keys = ("direction", "repeat", "ms") + (("pivot",) if a.aseprite or a.indexed else ())  # .tsj has no pivot
         for doc, picked, _ in entries:
-            warn_anim_repeat(doc, [g for g in doc.groups(picked) if g])
+            warn_anim_repeat(doc, [g for g in doc.groups(picked) if g], keys, "isn't used")
     if a.frames:
         pngs = []
         for it in its:
