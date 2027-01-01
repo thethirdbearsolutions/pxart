@@ -2004,7 +2004,7 @@ def warn_vrepeat(d, name, frame=None):
                   f"{last}'s: keep the line with the color you mean")
 
 
-def warn_anim_repeat(doc, groups):
+def warn_anim_repeat(doc, groups, keys=("direction", "repeat", "ms", "pivot"), verb="doesn't play"):
     """anim playing `groups` of doc: a WARNING (once per file and line a run) at each @anim line of theirs whose
     settings a later @anim line for the group drops, naming the line whose settings play and the anim-set command
     that keeps every setting."""
@@ -2019,14 +2019,46 @@ def warn_anim_repeat(doc, groups):
         for _, a in seen:
             keep.update({k: v for k, v in a.items() if v is not None})
         for n, a in seen[:-1]:
-            d = {k: v for k, v in a.items() if v is not None and now.get(k) != v}
+            d = {k: v for k, v in a.items() if v is not None and now.get(k) != v and k in keys}
             if not d or ("anim", doc.path.resolve(), n) in WARNED:
                 continue
             WARNED.add(("anim", doc.path.resolve(), n))
-            print(f"WARNING: {doc.path}: line {n}: @anim {g}'s {anim_settings(d)} doesn't play: line {last}'s "
-                  f"@anim {g} replaces it, so this plays {anim_settings(now) or 'with no settings'}"
+            print(f"WARNING: {doc.path}: line {n}: @anim {g}'s {anim_settings(d)} {verb}: line {last}'s "
+                  f"@anim {g} replaces it, so this " + ("plays" if verb == "doesn't play" else "writes")
+                  + f" {anim_settings(now) or 'with no settings'}"
                   " (one line with every setting, the later value where lines disagree: "
                   + shlex.join(["pxart", "anim-set", f"{doc.path}:{g}"] + anim_settings(keep).split()) + ")")
+
+
+def warn_pivot_drop(its):
+    """A command that lines frames up by pivot or writes pivots (sheet --align pivot, onion, paste --align pivot,
+    export --frames/--aseprite): a WARNING (once per
+    file and line a run, shared with warn_anim_repeat) at each @anim line of the frames' groups whose pivot a later
+    @anim line for the group drops, since that pivot is then none of the frames' (PX-105)."""
+    done = set()
+    for it in its:
+        doc, f = getattr(it, "doc", None), getattr(it, "frame", None)
+        if doc is None or f is None or doc.path is None or not f.group or (id(doc), f.group) in done:
+            continue
+        done.add((id(doc), f.group))
+        g, seen = f.group, doc.said.get(("anim", f.group), [])
+        if len(seen) < 2 or all(x.pivot is not None for x in doc.frames if x.group == g):  # each has its own: no loss
+            continue
+        last, now = seen[-1]
+        keep = {}
+        for _, a in seen:
+            keep.update({k: v for k, v in a.items() if v is not None})
+        for n, a in seen[:-1]:
+            if a.get("pivot") is None or a["pivot"] == now.get("pivot") or ("anim", doc.path.resolve(), n) in WARNED:
+                continue
+            WARNED.add(("anim", doc.path.resolve(), n))
+            print(f"WARNING: {doc.path}: line {n}: @anim {g}'s pivot={fmt_setting(a['pivot'])} isn't used: line {last}'s "
+                  f"@anim {g} replaces it, so {g}'s frames" + (" without a pivot of their own" if any(
+                      x.pivot is not None for x in doc.frames if x.group == g) else "") + " have " + (
+                      f"pivot={fmt_setting(now['pivot'])}" if now.get("pivot") is not None else "no pivot")
+                  + " here (one line with every setting, the later value "
+                  "where lines disagree: " + shlex.join(["pxart", "anim-set", f"{doc.path}:{g}"]
+                                                        + anim_settings(keep).split()) + ")")
 
 
 def warn_rewrite_drops(doc, path):
@@ -3374,6 +3406,7 @@ def pivot_layout(its):
     """Where frames draw on one canvas when any of them has a pivot: every pivot lands on the same pixel (a frame
     without one uses its bottom-centre pixel, x = w // 2, y = h - 1). (W, H, [(x, y)]) with the canvas just big
     enough, or None when no frame has a pivot (then frames are bottom-centered as always)."""
+    warn_pivot_drop(its)
     pvs = [it.doc.pivot(it.frame) if it.doc and it.frame else None for it in its]
     if not any(pvs):
         return None
@@ -8072,6 +8105,8 @@ def aligned(doc, frames, how, keys=None):
     drawing is the pixels of keys that draw (Doc.blanks), or of `keys` only, before the paste; shift reads them in their
     base colors. A frame that shows nothing has nothing to follow: E_BAD_ARG."""
     blank = doc.blanks()
+    if how == "pivot":  # it follows the pivots: one a repeated @anim line drops is none of theirs (PX-105)
+        warn_pivot_drop([Item(doc.label(f), None, 0, doc, f) for f in frames])
     if keys is not None:
         if how == "pivot":
             fail("E_BAD_ARG", "--keys picks the drawing that --align bbox, bottom or shift follows; --align pivot "
@@ -12413,6 +12448,7 @@ def pivot_slices(its):
     named 'pivot' with a key for every frame, in sheet order. A key holds from its frame on, so every frame gets one:
     bounds = the whole frame (its sourceSize, since spriteSourceSize is 0,0), and 'pivot' relative to those bounds, left
     out for a frame without a pivot. No pivots in the files: no slices, as before."""
+    warn_pivot_drop(its)
     if not any(it.doc.pivot(it.frame) for it in its):
         return []
     keys = []
@@ -12497,12 +12533,17 @@ def cmd_export(a):
                                                        for doc, picked, _ in entries
                                                        for g, fs in doc.groups(picked).items()])
     wrote = []
+    if a.aseprite or a.tiled or a.indexed:  # they write timing too: each setting a repeated @anim line drops (PX-105)
+        keys = ("direction", "repeat", "ms") + (("pivot",) if a.aseprite or a.indexed else ())  # .tsj has no pivot
+        for doc, picked, _ in entries:
+            warn_anim_repeat(doc, [g for g in doc.groups(picked) if g], keys, "isn't used")
     if a.frames:
         pngs = []
         for it in its:
             p = save_image(it.img, pathlib.Path(a.frames) / (it.label + ".png"), "--frames")
             pngs.append(str(p))
         wrote += pngs if len(pngs) <= 8 else [f"{len(pngs)} PNGs under {a.frames} ({pngs[0]} ... {pngs[-1]})"]
+        warn_pivot_drop(its)
         pivots = {it.label: dict(zip("xy", it.doc.pivot(it.frame))) for it in its if it.doc.pivot(it.frame)}
         if pivots:  # only when the files have pivots: {"walk/0": {"x": 8, "y": 23}, ...}, in export order
             p = outpath(pathlib.Path(a.frames) / "pivots.json")
