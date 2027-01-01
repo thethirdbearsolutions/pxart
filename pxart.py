@@ -1558,6 +1558,9 @@ class Doc:
         self.implicit = False       # one unnamed grid, no @frame
         self.extensions = []        # unknown @sections kept verbatim (lenient mode)
         self.imported_sections = [] # (palette file's path, line, text, keys under it) per unknown @section of imports
+        self.variant_sections = []  # (variant, its @variant line, section's line, index in extensions) per unknown
+        #                             @section inside a @variant block, which takes the key lines under it (PX-104)
+        self.imported_vtaken = []   # variant_taken of the palette files it imports
         self.imported_repeats = []  # (palette file's path, variant, key, [(n, color)]) per key an import's variant sets
         #                             twice in other colors (PX-101)
         self.said = {}              # every @anim G / @still G / @variant NAME line and variant key line, as read,
@@ -1717,6 +1720,7 @@ class Doc:
         pal = self.resolved(variant)
         warn_half(self, variant)
         warn_vrepeat(self, variant, f)
+        warn_vtaken(self, variant)
         if pick:
             pal.update({k: self.slot_color(k, i, variant) for k, i in pick.items() if k in self.slots()})
         w, h = f.size
@@ -1864,6 +1868,7 @@ def imports(doc, ref, sub):
     doc.shared_ramps.update(sub.ramps)
     doc.imported_sections += [x for x in own_sections(sub) + sub.imported_sections if x not in doc.imported_sections]
     doc.imported_repeats += [x for x in vkey_repeats(sub) + sub.imported_repeats if x not in doc.imported_repeats]
+    doc.imported_vtaken += [x for x in variant_taken(sub) if x not in doc.imported_vtaken]
 
 
 def vkey_repeats(doc):
@@ -1910,6 +1915,51 @@ def imported_repeated(doc, frames=None):
                     f"so this file's {v} draws "
                     f"{k!r} in it: keep the line with the color you mean"))
     return out
+
+
+def variant_taken(doc):
+    """(resolved path, variant, its @variant line, section's line, section word, keys) for each unknown @section of
+    doc's own inside a @variant block, and those of the palette files it imports: the key lines under the section are
+    its own, unread, so the variant doesn't recolor those keys (PX-104). Only sections that took a key the variant
+    then leaves at its base color, with the keys."""
+    out, path = [], doc.path.resolve() if doc.path else None
+    for v, vn, n, i in doc.variant_sections:
+        ks = []
+        for t in doc.extensions[i + 1:]:
+            if t.startswith("@"):
+                break
+            m = PAL_RE.match(t.strip())
+            if m and m.group(1) != "." and key_value(m.group(2)) is not None and m.group(1) not in ks:
+                ks.append(m.group(1))
+        ks = [k for k in ks if k not in doc.variants.get(v, {})]
+        if ks:
+            word = doc.extensions[i].split()[0] if doc.extensions[i].strip() else "@"
+            out.append((path, v, vn, n, word, tuple(ks)))
+    return out + [x for x in doc.imported_vtaken if x not in out]
+
+
+def said_taken(doc, x):
+    """variant_taken's entry x as a note: 'line 7: @hitbox under @variant night (line 6) takes the key lines k b
+    below it, so night leaves them in base colors: move @hitbox below night's key lines'."""
+    p, v, vn, n, word, ks = x
+    own = doc.path is not None and p == doc.path.resolve()
+    where = f"line {n}" if own else f"palette {shown_from(doc, p)} line {n}"
+    them = "it" if len(ks) == 1 else "them"
+    return (f"{where}: {word} under @variant {v} (line {vn}) takes the key line{'s' * (len(ks) > 1)} "
+            f"{' '.join(ks)} below it, so {'' if own else 'this file' + chr(39) + 's '}{v} draws {them} in base "
+            f"color{'s' * (len(ks) > 1)}: move {word} below {v}'s key lines")
+
+
+def warn_vtaken(d, name):
+    """Drawing d in variant `name`: a WARNING (once per file and line a run) at each section that took that
+    variant's key lines (variant_taken)."""
+    if not name or name == "base" or d is None or d.path is None:
+        return
+    for x in variant_taken(d):
+        if x[1] != name or ("vtaken", x[0], x[3]) in WARNED:
+            continue
+        WARNED.add(("vtaken", x[0], x[3]))
+        print(f"WARNING: {d.path}: {said_taken(d, x)}")
 
 
 def warn_vrepeat(d, name, frame=None):
@@ -2186,6 +2236,8 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                     near = near_sections(word)
                     err("E_UNKNOWN_SECTION", f"unknown section {word}"
                         + (f" (did you mean {' or '.join(near)}?)" if near else ""), n)
+                if state == "variant":  # inside @variant NAME's block: the key lines under it are the section's
+                    doc.variant_sections.append((variant, doc.at.get(("variant", variant)), n, len(doc.extensions)))
                 keep(("ext", len(doc.extensions)))
                 doc.extensions.append(s)
                 state = "ext"
@@ -5574,7 +5626,8 @@ def cmd_check(a):
                     for name, ks in half_variants(pdoc):
                         print(f"     {path}: {said_half(pdoc, name, ks)}")
                         tally["warnings"] += 1
-                    for note in unknown_sections(pdoc) + imported_sections(pdoc):  # --strict failed at parse already
+                    for note in unknown_sections(pdoc) + imported_sections(pdoc) + [  # --strict failed at parse already
+                            said_taken(pdoc, x) for x in variant_taken(pdoc)]:
                         print(f"     {path}: {note}")
                         tally["warnings"] += 1
                     for note in lost if not a.strict else []:
@@ -5684,6 +5737,7 @@ def cmd_check(a):
                     notes.append(said_partly(doc, name, ks))
                 notes += unknown_sections(doc)  # --strict failed at parse already; before orphans, as lines go
                 notes += imported_sections(doc)
+                notes += [said_taken(doc, x) for x in variant_taken(doc)]  # a night left in day colors (PX-104)
                 for text, n in orphans(doc):
                     msg = f"{text!r} names a group with no frames; remove the line or add frames to it"
                     if a.strict:

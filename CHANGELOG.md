@@ -12,6 +12,14 @@
 What changed in pxart (still `0.1.0`), newest first, grouped by the day it landed on `main` until a first tagged
 release. The file format is `pxart 1` throughout, and every `.px` file written for an earlier day still reads the same.
 
+## 2027-01-01
+
+### Fixed
+
+- **`check` now notes a game's own section, such as `@hitbox`, placed inside a `@variant night` block above some of
+  night's colours, which it takes so night draws those keys in day colours.** It names the keys and says to move the
+  section below them; `render`, `sheet` and `anim --variant night` warn the same way (PX-104).
+
 ## 2026-12-31
 
 ### Fixed
