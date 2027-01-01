@@ -437,7 +437,7 @@ selecting frames, ...) rather than repeating them. zsh users: write `"${F}:walk"
   git, or edit a copy with `-o`. Edits rewrite only the lines
   that changed, keeping the file's blank lines and comments (`@anim` and `@still` lines go in one block above the
   frames, and the first edit that moves one there names it in a note; a rewrite that drops a second `@anim` line's
-  settings, a second `@variant` block's colors or the comment above either warns, naming the lines), and an edit
+  settings, a color a repeated `@variant` sets twice or the comment above any of those warns, naming the lines), and an edit
   that changes nothing (`palette --add` of a color a key already has, too) says `no change` and leaves the file alone. `-o OUT` always writes the whole
   file: `flip hero.px:walk/0 -o out.px` is a copy of hero.px with that frame flipped, and
   an `OUT` in another directory gets its `@palette` lines re-pointed from there, so it

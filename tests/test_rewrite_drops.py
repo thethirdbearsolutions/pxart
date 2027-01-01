@@ -141,3 +141,56 @@ def test_blocks_merged_with_nothing_lost_is_a_note(tmp_path, capsys):
     code, out = run(capsys, "palette", p, "--add", "z=#ff00ff")
     assert code == 0 and "WARNING" not in out
     assert f"note: {p}: @variant night is on lines 5 and 8, and writing pal.px puts its key lines under one" in out
+
+
+def test_anim_set_still_merges_two_lines_when_the_settings_read_stay(tmp_path, capsys):
+    p = tmp_path / "hero.px"
+    p.write_text(HERO)
+    code, out = run(capsys, "anim-set", f"{p}:walk/right", "repeat=2", "ms=90")
+    assert code == 0 and "wrote" in out
+    assert p.read_text().count("@anim walk/right") == 1
+
+
+def test_paint_doesnt_call_the_pivot_stale(tmp_path, capsys):
+    p = tmp_path / "hero.px"
+    p.write_text(HERO)
+    code, out = run(capsys, "set", f"{p}:walk/right/0", "w", "0,0")
+    assert code == 0 and "place it again" not in out
+    assert f"pxart anim-set {p}:walk/right repeat=2 ms=90 pivot=7,23)" in out
+
+
+def test_a_dry_run_into_a_new_file_says_to_fix_the_source_first(tmp_path, capsys):
+    p, o = tmp_path / "hero.px", tmp_path / "out.px"
+    p.write_text(HERO)
+    code, out = run(capsys, "palette", p, "--add", "z=#ff00ff", "-o", o, "--dry-run")
+    assert code == 0 and f"run pxart anim-set {p}:walk/right repeat=2 ms=90 pivot=7,23 first, then this edit" in out
+    assert not o.exists()
+
+
+def test_comments_above_a_repeated_variant_key_or_still_line_are_named(tmp_path, capsys):
+    p = tmp_path / "pal.px"
+    p.write_text(PAL.replace("t #2a4a6a", "# eyes glow\nt #2a4a6a") + "t #202020\n")
+    code, out = run(capsys, "palette", p, "--add", "z=#ff00ff")
+    assert "the comment above line 8" in out  # above the earlier t line
+    s = tmp_path / "s.px"
+    s.write_text("pxart 1\nk #000000\n\n# icons\n@still ui\n@still ui\n\n@frame ui/0\nk\n")
+    code, out = run(capsys, "palette", s, "--add", "z=#ff00ff")
+    assert f"WARNING: {s}: @still ui is on lines 5 and 6, and writing s.px keeps one line: it drops the comment above line 5" in out
+
+
+def test_a_setting_or_color_the_edit_itself_changes_isnt_called_dropped(tmp_path, capsys):
+    p = tmp_path / "hero.px"
+    p.write_text(HERO.replace("# slow walk\n", ""))
+    code, out = run(capsys, "anim-set", f"{p}:walk/right", "ms=100")
+    assert "drops line 5's pivot=7,23" in out and "ms=140" not in out
+    q = tmp_path / "pal.px"
+    q.write_text(PAL.replace("# dusk first\n", "") + "t #202020\n")
+    code, out = run(capsys, "palette", q, "--variant", "night", "--add", "t=#2a4a6a")
+    assert "#202020" not in out and "WARNING" not in out  # merged with nothing lost: a note
+
+
+def test_a_dry_run_says_would_put(tmp_path, capsys):
+    p = tmp_path / "pal.px"
+    p.write_text(PAL)
+    code, out = run(capsys, "palette", p, "--add", "z=#ff00ff", "--dry-run")
+    assert "would put its key lines under one @variant night: it would drop the comment above line 6" in out

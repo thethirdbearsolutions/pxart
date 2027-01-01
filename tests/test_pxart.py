@@ -23931,9 +23931,9 @@ def test_help_all_does_not_grow(capsys):
     # 78849 with CHECKING saying every other command warns at a near-miss @section's line (PX-98), in a line.
     # 78983 with check's E_DUP_SECTION on a repeated @anim/@still/@variant line (PX-99), in a line and a code.
     # 79089 with a palette file's repeated variant key on its sprites, and anim/render/sheet's WARNING at the line (PX-101).
-    # 79145 with anim-set saying a second @anim line for the group goes, with a WARNING (PX-103), in a line.
+    # 79164 with anim-set saying a second @anim line for the group goes, with a WARNING of what it drops (PX-103), in a line.
     assert run("help", "all") == 0
-    assert len(capsys.readouterr().out.encode()) <= 79145
+    assert len(capsys.readouterr().out.encode()) <= 79164
 
 
 def test_help_says_each_shared_rule_once():
