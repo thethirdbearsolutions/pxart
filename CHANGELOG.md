@@ -17,8 +17,8 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 ### Fixed
 
 - **`check` now notes a game's own section, such as `@hitbox`, placed inside a `@variant night` block above some of
-  night's colours, which it takes so night draws those keys in day colours.** It names the keys and says to move the
-  section below them; `render`, `sheet` and `anim --variant night` warn the same way (PX-104).
+  night's colours, which it takes, so night doesn't draw them.** It names the keys and says to move the section below
+  them; `render`, `sheet` and `anim --variant night` warn the same way (PX-104).
 
 ## 2026-12-31
 

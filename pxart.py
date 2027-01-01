@@ -1868,7 +1868,7 @@ def imports(doc, ref, sub):
     doc.shared_ramps.update(sub.ramps)
     doc.imported_sections += [x for x in own_sections(sub) + sub.imported_sections if x not in doc.imported_sections]
     doc.imported_repeats += [x for x in vkey_repeats(sub) + sub.imported_repeats if x not in doc.imported_repeats]
-    doc.imported_vtaken += [x for x in variant_taken(sub) if x not in doc.imported_vtaken]
+    doc.imported_vtaken += [x for x in variant_sections_taken(sub) if x not in doc.imported_vtaken]
 
 
 def vkey_repeats(doc):
@@ -1917,25 +1917,43 @@ def imported_repeated(doc, frames=None):
     return out
 
 
-def variant_taken(doc):
-    """(resolved path, variant, its @variant line, section's line, section word, keys) for each unknown @section of
-    doc's own inside a @variant block, and those of the palette files it imports: the key lines under the section are
-    its own, unread, so the variant doesn't recolor those keys (PX-104). Only sections that took a key the variant
-    then leaves at its base color, with the keys."""
+def variant_sections_taken(doc):
+    """(resolved path, variant, its @variant line, section's line, section word, ((key, color), ...)) for each unknown
+    @section of doc's own inside a @variant block, and those of the palette files it imports: the key lines under it,
+    and under any unknown section right after it, up to the next line pxart reads, are unread (PX-104)."""
     out, path = [], doc.path.resolve() if doc.path else None
+    read = sorted(n for a, n in doc.at.items() if a[0] != "ext" and n)
     for v, vn, n, i in doc.variant_sections:
-        ks = []
-        for t in doc.extensions[i + 1:]:
-            if t.startswith("@"):
+        ks, last = {}, n
+        for j, t in enumerate(doc.extensions[i + 1:], i + 1):
+            at = doc.at.get(("ext", j)) or last
+            if any(last < r < at for r in read):  # a line pxart reads came between: this isn't the section's
                 break
-            m = PAL_RE.match(t.strip())
-            if m and m.group(1) != "." and key_value(m.group(2)) is not None and m.group(1) not in ks:
-                ks.append(m.group(1))
-        ks = [k for k in ks if k not in doc.variants.get(v, {})]
+            last = at
+            m = PAL_RE.match(t.strip()) if not t.startswith("@") else None
+            if m and m.group(1) != "." and key_value(m.group(2)) is not None:
+                ks.setdefault(m.group(1), key_value(m.group(2)))
+        ks = {k: c for k, c in ks.items() if k not in doc.variants.get(v, {})}  # a key the block sets anyway: no loss
         if ks:
             word = doc.extensions[i].split()[0] if doc.extensions[i].strip() else "@"
-            out.append((path, v, vn, n, word, tuple(ks)))
+            out.append((path, v, vn, n, word, tuple(ks.items())))
     return out + [x for x in doc.imported_vtaken if x not in out]
+
+
+def variant_taken(doc):
+    """variant_sections_taken, with only the keys whose taken color the variant, as doc draws it, doesn't draw (a
+    color a sprite's own variant sets anyway, or a lamp relisted in its base color, is drawn as written):
+    (path, variant, @variant line, section's line, word, keys)."""
+    out = []
+    for p, v, vn, n, word, kcs in variant_sections_taken(doc):
+        try:
+            got = doc.resolved(v)
+        except PxError:
+            continue
+        ks = tuple(k for k, c in kcs if k in got and not same_key(got[k], c))
+        if ks:
+            out.append((p, v, vn, n, word, ks))
+    return out
 
 
 def said_taken(doc, x):
@@ -1946,8 +1964,8 @@ def said_taken(doc, x):
     where = f"line {n}" if own else f"palette {shown_from(doc, p)} line {n}"
     them = "it" if len(ks) == 1 else "them"
     return (f"{where}: {word} under @variant {v} (line {vn}) takes the key line{'s' * (len(ks) > 1)} "
-            f"{' '.join(ks)} below it, so {'' if own else 'this file' + chr(39) + 's '}{v} draws {them} in base "
-            f"color{'s' * (len(ks) > 1)}: move {word} below {v}'s key lines")
+            f"{' '.join(ks)} below it, so {'' if own else 'this file' + chr(39) + 's '}{v} doesn't draw {them} in "
+            f"the color{'s' * (len(ks) > 1)} {'they give' if len(ks) > 1 else 'it gives'}: move {word} below {v}'s key lines")
 
 
 def warn_vtaken(d, name):
@@ -2235,7 +2253,9 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                 if strict and word not in FONT_SECTIONS:
                     near = near_sections(word)
                     err("E_UNKNOWN_SECTION", f"unknown section {word}"
-                        + (f" (did you mean {' or '.join(near)}?)" if near else ""), n)
+                        + (f" (did you mean {' or '.join(near)}?)" if near else "")
+                        + (f" (inside @variant {variant}: the key lines under it are its own, not {variant}'s; move "
+                           f"it below {variant}'s key lines)" if state == "variant" else ""), n)
                 if state == "variant":  # inside @variant NAME's block: the key lines under it are the section's
                     doc.variant_sections.append((variant, doc.at.get(("variant", variant)), n, len(doc.extensions)))
                 keep(("ext", len(doc.extensions)))
@@ -3522,6 +3542,10 @@ def write_doc(doc, path=None):
         pass
     if had == text:
         return f"no change: {path}"
+    own = doc.path.resolve() if doc.path else None
+    for x in variant_taken(doc) if own else []:  # the rewrite moves the variant away from the lines it lost (PX-104)
+        if x[0] == own:
+            print(f"WARNING: {doc.path}: {said_taken(doc, x)}; this edit leaves those key lines under {x[4]}, unread")
     moved = doc.moved_groups()  # -o into a new file too: its layout is FILE's, moved
     if moved:  # one block of @anim lines above the frames is the layout pxart writes (PX-25): say it moved them
         print(f"note: {'would move' if DRY['run'] else 'moved'} {listed(moved, 3)} in {path.name} above the frames, "
@@ -5732,9 +5756,13 @@ def cmd_check(a):
                                          f"or set the group's with pxart anim-set {shlex.quote(f'{path}:{g}')} "
                                          "pivot=x,y (the feet's pixel; a frame's own pivot stays)")
                 for name, ks in half_variants(doc):
-                    notes.append(said_half(doc, name, ks))
+                    ks = [k for k in ks if not any(x[1] == name and k in x[5] for x in variant_taken(doc))]
+                    if ks:  # a key a section took is said below, with the fix that keeps its color (PX-104)
+                        notes.append(said_half(doc, name, ks))
                 for name, ks in partly_lit(doc):
-                    notes.append(said_partly(doc, name, ks))
+                    ks = [k for k in ks if not any(x[1] == name and k in x[5] for x in variant_taken(doc))]
+                    if ks:  # a key a section took is said below, with the fix that keeps its color (PX-104)
+                        notes.append(said_partly(doc, name, ks))
                 notes += unknown_sections(doc)  # --strict failed at parse already; before orphans, as lines go
                 notes += imported_sections(doc)
                 notes += [said_taken(doc, x) for x in variant_taken(doc)]  # a night left in day colors (PX-104)
