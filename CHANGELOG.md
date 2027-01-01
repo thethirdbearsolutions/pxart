@@ -16,10 +16,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`flip`, `anim-set`, `palette` and other editing commands now warn when rewriting a file drops a second `@anim`
-  line's settings (a pivot, say), a colour from a second `@variant` block, or the comment above either.** The warning
-  names the lines and, for `@anim`, the `anim-set` command that keeps every setting. `palette --add` of a colour a key
-  already has no longer rewrites the file (PX-103).
+- **`flip`, `anim-set`, `palette` and other edits now warn when rewriting a file drops a second `@anim` line's
+  settings (a pivot, say), a colour from a second `@variant` block, or the comment above either.** It names the lines,
+  and for `@anim` the `anim-set` that keeps every setting. `palette --add` of a colour a key already has no longer
+  rewrites the file (PX-103).
 
 ## 2026-12-31
 
