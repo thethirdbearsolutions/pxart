@@ -1948,12 +1948,13 @@ def variant_taken(doc):
     color a sprite's own variant sets anyway, or a lamp relisted in its base color, is drawn as written):
     (path, variant, @variant line, section's line, word, keys)."""
     out = []
+    drawn = set("".join(r for f in doc.frames for r in f.grid)) if doc.frames else None  # a palette file: every key
     for p, v, vn, n, word, kcs in variant_sections_taken(doc):
         try:
             got = doc.resolved(v)
         except PxError:
             continue
-        ks = tuple(k for k, c in kcs if k in got and not same_key(got[k], c))
+        ks = tuple(k for k, c in kcs if k in got and not same_key(got[k], c) and (drawn is None or k in drawn))
         if ks:
             out.append((p, v, vn, n, word, ks))
     return out
@@ -1965,17 +1966,21 @@ def said_taken(doc, x):
     p, v, vn, n, word, ks = x
     own = doc.path is not None and p == doc.path.resolve()
     where = f"line {n}" if own else f"palette {shown_from(doc, p)} line {n}"
-    them = "it" if len(ks) == 1 else "them"
-    return (f"{where}: {word} under @variant {v} (line {vn}) takes the key line{'s' * (len(ks) > 1)} "
-            f"{' '.join(ks)} below it, so {'' if own else 'this file' + chr(39) + 's '}{v} doesn't draw {them} in "
-            f"the color{'s' * (len(ks) > 1)} {'they give' if len(ks) > 1 else 'it gives'}: move {word} below {v}'s key lines")
+    them, many = ("them" if len(ks) > 1 else "it"), len(ks) > 1
+    base, got = doc.resolved(), doc.resolved(v)
+    how = (f"leaves {them} in {'their' if many else 'its'} base color{'s' * many}"
+           if all(same_key(got[k], base[k]) for k in ks) else f"doesn't draw {them} in the color{'s' * many} written there")
+    return (f"{where}: {word} under @variant {v} (line {vn}) takes the key line{'s' * many} {' '.join(ks)} below it, "
+            f"so {'' if own else 'this file' + chr(39) + 's '}{v} {how}: move {word} below {v}'s key lines"
+            + (f" in {shown_from(doc, p)}" if not own else ""))
 
 
 def warn_vtaken(d, name):
     """Drawing d in variant `name`: a WARNING (once per file and line a run) at each section that took that
     variant's key lines (variant_taken)."""
-    if not name or name == "base" or d is None or d.path is None:
+    if not name or name == "base" or d is None or d.path is None or name in getattr(d, "vtaken_said", ()):
         return
+    d.vtaken_said = getattr(d, "vtaken_said", set()) | {name}  # once per file and variant: image() runs per frame
     for x in variant_taken(d):
         if x[1] != name or ("vtaken", x[0], x[3]) in WARNED:
             continue
@@ -2335,8 +2340,8 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                     near = near_sections(word)
                     err("E_UNKNOWN_SECTION", f"unknown section {word}"
                         + (f" (did you mean {' or '.join(near)}?)" if near else "")
-                        + (f" (inside @variant {variant}: the key lines under it are its own, not {variant}'s; move "
-                           f"it below {variant}'s key lines)" if state == "variant" else ""), n)
+                        + (f" (inside @variant {variant}: any key lines under it are its own, not {variant}'s)"
+                           if state == "variant" else ""), n)
                 if state == "variant":  # inside @variant NAME's block: the key lines under it are the section's
                     doc.variant_sections.append((variant, doc.at.get(("variant", variant)), n, len(doc.extensions)))
                 keep(("ext", len(doc.extensions)))
@@ -3639,7 +3644,8 @@ def write_doc(doc, path=None):
     own = doc.path.resolve() if doc.path else None
     for x in variant_taken(doc) if own else []:  # the rewrite moves the variant away from the lines it lost (PX-104)
         if x[0] == own:
-            print(f"WARNING: {doc.path}: {said_taken(doc, x)}; this edit leaves those key lines under {x[4]}, unread")
+            print(f"WARNING: {doc.path}: {said_taken(doc, x)}; this edit leaves those key lines under {x[4]}, unread "
+                  "(line numbers as the file was before it)")
     warn_rewrite_drops(doc, path)
     moved = doc.moved_groups()  # -o into a new file too: its layout is FILE's, moved
     if moved:  # one block of @anim lines above the frames is the layout pxart writes (PX-25): say it moved them

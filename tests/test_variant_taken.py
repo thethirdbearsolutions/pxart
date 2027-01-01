@@ -31,8 +31,8 @@ b #1a2a4a
 kyk
 kbk
 """
-SAID = ("line 7: @hitbox under @variant night (line 6) takes the key lines y b below it, so night doesn't draw them "
-        "in the colors they give: move @hitbox below night's key lines")
+SAID = ("line 7: @hitbox under @variant night (line 6) takes the key lines y b below it, so night leaves them in "
+        "their base colors: move @hitbox below night's key lines")
 
 
 def test_check_notes_the_section_and_the_keys_it_took(tmp_path, capsys):
@@ -67,7 +67,7 @@ def test_only_the_keys_night_misses_are_named(tmp_path, capsys):
     p = tmp_path / "half.px"
     p.write_text(LAMP.replace("@hitbox 2 4 12 12\ny #806020\n", "y #806020\n@hitbox 2 4 12 12\n"))
     code, out = run(capsys, "check", p)
-    assert "line 8: @hitbox under @variant night (line 6) takes the key line b below it, so night doesn't draw it in the color it gives" in out
+    assert "line 8: @hitbox under @variant night (line 6) takes the key line b below it, so night leaves it in its base color" in out
 
 
 def test_a_sprite_is_told_of_its_palette_files_taken_night(tmp_path, capsys):
@@ -76,9 +76,9 @@ def test_a_sprite_is_told_of_its_palette_files_taken_night(tmp_path, capsys):
     s.write_text("pxart 1\n@palette pal.px\n\n@frame lamp\nkyk\nkbk\n")
     code, out = run(capsys, "check", s)
     assert code == 0 and "pal.px line 7: @hitbox under @variant night (line 6) takes the key lines y b below it, " \
-        "so this file's night doesn't draw them in the colors they give" in out
+        "so this file's night leaves them in their base colors" in out
     code, out = run(capsys, "render", s, "--variant", "night", "-o", tmp_path / "n.png")
-    assert "WARNING" in out and "so this file's night doesn't draw them in the colors they give" in out
+    assert "WARNING" in out and "so this file's night leaves them in their base colors" in out
 
 
 def test_two_sections_in_a_row_inside_night_are_one_taking(tmp_path, capsys):
@@ -106,12 +106,32 @@ def test_strict_says_the_section_is_inside_night(tmp_path, capsys):
     p = tmp_path / "lamp.px"
     p.write_text(LAMP)
     code, out = run(capsys, "check", "--strict", p)
-    assert code == 1 and "unknown section @hitbox (inside @variant night: the key lines under it are its own, not " \
-        "night's; move it below night's key lines)" in out
+    assert code == 1 and "unknown section @hitbox (inside @variant night: any key lines under it are its own, not " \
+        "night's)" in out
 
 
 def test_an_edit_that_keeps_the_section_warns_that_the_lines_stay_unread(tmp_path, capsys):
     p = tmp_path / "lamp.px"
     p.write_text(LAMP)
     code, out = run(capsys, "palette", p, "--add", "z=#ff00ff")
-    assert code == 0 and f"WARNING: {p}: {SAID}; this edit leaves those key lines under @hitbox, unread" in out
+    assert code == 0 and f"WARNING: {p}: {SAID}; this edit leaves those key lines under @hitbox, unread (line numbers as the file was " \
+        "before it)" in out
+
+
+def test_a_key_no_frame_draws_isnt_named_and_one_drawn_in_another_color_says_so(tmp_path, capsys):
+    p = tmp_path / "lamp.px"
+    p.write_text(LAMP.replace("b #1a2a4a", "b #1a2a4a\nq #123456").replace("b #3a6a9a", "b #3a6a9a\nq #654321"))
+    code, out = run(capsys, "check", p)
+    assert "takes the key lines y b below it" in out  # q is in the palette, but no frame draws it
+    (tmp_path / "pal.px").write_text(LAMP.split("\n@frame")[0] + "\n")
+    s = tmp_path / "spr.px"  # its own night gives y another color than the line the palette file's section took
+    s.write_text("pxart 1\n@palette pal.px\n\n@variant night\ny #202020\n\n@frame lamp\nkyk\nkbk\n")
+    code, out = run(capsys, "check", s)
+    assert "takes the key lines y b below it, so this file's night doesn't draw them in the colors written there" in out
+
+
+def test_strict_on_a_bare_section_at_the_end_of_night_gives_no_move_advice(tmp_path, capsys):
+    p = tmp_path / "end.px"
+    p.write_text(LAMP.replace("@hitbox 2 4 12 12\ny #806020\nb #1a2a4a\n", "y #806020\nb #1a2a4a\n@hitbox 2 4 12 12\n"))
+    code, out = run(capsys, "check", "--strict", p)
+    assert code == 1 and "move it below" not in out
