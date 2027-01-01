@@ -22,7 +22,8 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 - **When a file has one animation's `@anim` line twice, or `@variant night` twice, editing commands such as `flip`
   and `palette` keep the later one, and now warn what that drops (a pivot, colours, comments) by line.** For an
-  `@anim` setting, the warning gives the `anim-set` command that puts it back. An edit that changes nothing writes nothing (PX-103).
+  `@anim` setting, the warning gives the `anim-set` command that puts it back. An edit that changes nothing writes
+  nothing (PX-103).
 
 ## 2026-12-31
 
