@@ -16,9 +16,10 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 ### Fixed
 
-- **`sheet --align pivot`, `onion` and `export` now warn when an animation's pivot is on the earlier of two `@anim`
-  lines for it, so it isn't used and the frames line up or export with no pivot.** `export --aseprite` and `--tiled`
-  also warn of lost timing. Each names the line and the `anim-set` command that keeps every setting (PX-105).
+- **When an animation has two `@anim` lines, pxart uses only the later one; `sheet --align pivot`, `onion` and
+  `export` now warn when that loses a pivot written on the earlier line.** `export --aseprite` and `--tiled`, which
+  write frame durations, also warn when it loses the earlier line's `ms=`. Each prints the `anim-set` command that
+  merges both lines (PX-105).
 
 - **If a section pxart doesn't read, such as a game's `@hitbox`, sits inside a `@variant night` block, the colour
   lines under it belong to that section and night draws those keys in day colours; `check` now says so.** It names
