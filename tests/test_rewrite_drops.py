@@ -49,26 +49,46 @@ k #101010
 """
 
 
-def test_flip_warns_of_the_pivot_it_drops_and_gives_the_anim_set_that_keeps_it(tmp_path, capsys):
+def test_flip_warns_of_the_pivot_it_drops_and_says_to_place_it_again(tmp_path, capsys):
     p = tmp_path / "hero.px"
     p.write_text(HERO)
     code, out = run(capsys, "flip", p)
     assert code == 0
     assert (f"WARNING: {p}: @anim walk/right is on lines 6 and 8, and writing hero.px keeps one line, with repeat=2 "
-            f"ms=90: it drops line 6's ms=140 pivot=7,23, the comment above line 6 (one line with every setting, the "
-            f"later value where lines disagree: pxart anim-set {p}:walk/right repeat=2 ms=90 pivot=7,23)") in out
-    assert "pivot=7,23" not in p.read_text()  # as the warning says: the printed command puts it back
-    fix = f"pxart anim-set {p}:walk/right repeat=2 ms=90 pivot=7,23".split()[1:]
-    code, out = run(capsys, *fix)
-    assert code == 0 and "WARNING" not in out
-    assert "@anim walk/right repeat=2 ms=90 pivot=7,23" in p.read_text()
+            f"ms=90: it drops line 6's ms=140 pivot=7,23, the comment above line 6; its pivot was for the art before "
+            f"this edit moved it: place it again with pxart anim-set {p}:walk/right pivot=X,Y") in out
+    assert "pivot=7,23" not in p.read_text()
 
 
-def test_a_dry_run_says_would_drop_and_writes_nothing(tmp_path, capsys):
+def test_a_dry_run_says_would_drop_gives_the_anim_set_to_run_first_and_writes_nothing(tmp_path, capsys):
     p = tmp_path / "hero.px"
     p.write_text(HERO)
     code, out = run(capsys, "flip", p, "--dry-run")
     assert code == 0 and "it would drop line 6's ms=140 pivot=7,23" in out
+    fix = f"pxart anim-set {p}:walk/right repeat=2 ms=90 pivot=7,23"
+    assert f"to keep its pivot, which this edit moves the art from, run {fix} first, then this edit" in out
+    assert p.read_text() == HERO
+    code, out = run(capsys, *fix.split()[1:])
+    assert code == 0 and "(one line with every setting" not in out  # the advice, followed, isn't offered again
+    code, out = run(capsys, "flip", p)
+    assert code == 0 and "@anim walk/right repeat=2 ms=90 pivot=-6,23" in p.read_text()  # mirrored with the art
+
+
+def test_an_edit_that_moves_no_pixel_gives_every_setting_and_names_the_output(tmp_path, capsys):
+    p, o = tmp_path / "hero.px", tmp_path / "out.px"
+    p.write_text(HERO)
+    code, out = run(capsys, "palette", p, "--add", "z=#ff00ff", "-o", o)
+    assert code == 0
+    assert (f"writing out.px keeps one line, with repeat=2 ms=90: it drops line 6's ms=140 pivot=7,23, the comment "
+            f"above line 6 (one line with every setting, the later value where lines disagree: pxart anim-set "
+            f"{o}:walk/right repeat=2 ms=90 pivot=7,23)") in out
+
+
+def test_an_edit_that_changes_nothing_leaves_the_file_as_it_is(tmp_path, capsys):
+    p = tmp_path / "hero.px"
+    p.write_text(HERO)
+    code, out = run(capsys, "frames", p, "--move", "walk/right/1", "--after", "walk/right/0")
+    assert code == 0 and f"no change: {p}" in out and "WARNING" not in out
     assert p.read_text() == HERO
 
 

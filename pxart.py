@@ -1982,17 +1982,30 @@ def warn_rewrite_drops(doc, path):
             for _, a in seen:
                 keep.update({k: v for k, v in a.items() if v is not None})
             keep.update({k: v for k, v in now.items() if v is not None})
+            moved = doc.before is not None and any(  # the edit moved this group's pixels: an old pivot is stale
+                id(f) in doc.before and f.grid != doc.before[id(f)] for f in doc.frames if f.group == g)
+            stale = moved and "pivot" in keep and keep.get("pivot") != now.get("pivot")
+            first = dict(keep)  # before the edit, the old pivot still fits the art
+            if stale:
+                keep.pop("pivot")
+                if now.get("pivot") is not None:
+                    keep["pivot"] = now["pivot"]
             gone = [(n, {k: v for k, v in a.items() if v is not None and now.get(k) != v}) for n, a in seen[:-1]]
             gone = [f"line {n}'s {anim_settings(d)}" for n, d in gone if d]
             lost = gone + comments(("anim", g))
             if not lost:
                 continue
+            fix = ["pxart", "anim-set", f"{path}:{g}"] + anim_settings(keep).split()
             print(f"WARNING: {src}: @anim {g} is on lines {on(seen)}, and writing "
                   f"{path.name} keeps one line, with {anim_settings(now) or 'no settings'}: it {verb} "
                   + listed(lost, 4)
-                  + (" (one line with every setting, the later value where lines disagree: "
-                     + shlex.join(["pxart", "anim-set", f"{src}:{g}"] + anim_settings(keep).split()) + ")"
-                     if gone and doc.frames else ""))
+                  + (" (one line with every setting, the later value where lines disagree: " + shlex.join(fix) + ")"
+                     if gone and doc.frames and anim_settings(keep) != anim_settings(now) else "")
+                  + ("" if not stale else "; to keep its pivot, which this edit moves the art from, run "
+                     + shlex.join(["pxart", "anim-set", f"{src}:{g}"] + anim_settings(first).split())
+                     + " first, then this edit" if DRY["run"] else
+                     f"; its pivot was for the art before this edit moved it: place it again with pxart anim-set "
+                     f"{shlex.quote(f'{path}:{g}')} pivot=X,Y"))
         elif kind == "variant" and name[0] in doc.variants and name[0] != "base":
             v = name[0]
             gone = []
@@ -3507,6 +3520,19 @@ def repoint(doc, out):
         doc.lead[("palref", new)] = doc.lead.pop(("palref", ref), [])
 
 
+def unedited(doc, path, had):
+    """What writing the file at path back unedited would give, when path is doc's own file: an edit whose text is
+    that changed nothing, and write_doc leaves the file as it is, with any repeated @anim line or @variant block and
+    its layout (PX-103). None when path is another file, or the file doesn't read."""
+    if doc.path is None or doc.dest is not None or path.resolve() != doc.path.resolve():
+        return None
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return parse_quiet(path, text=had, palette_only=not doc.frames).text()
+    except (PxError, OSError, ValueError, SystemExit):
+        return None
+
+
 def write_doc(doc, path=None):
     """Save doc unless the file already holds exactly its text; returns what to print. Written somewhere else, its
     @palette lines are re-pointed from there (repoint). doc.dest (palette -o) stands in for doc.path. A dry run
@@ -3527,7 +3553,7 @@ def write_doc(doc, path=None):
             had = fh.read()
     except (OSError, ValueError):  # missing, or not text
         pass
-    if had == text:
+    if had == text or had is not None and unedited(doc, path, had) == text:
         return f"no change: {path}"
     warn_rewrite_drops(doc, path)
     moved = doc.moved_groups()  # -o into a new file too: its layout is FILE's, moved
@@ -10715,7 +10741,6 @@ def cmd_palette(a):
 def palette_edit(a):
     with reading(f"FILE ({a.file})"):
         doc = parse(a.file, palette_only=not _has_grid(a.file))
-    plain = doc.text()  # FILE rewritten with no edit: an edit that leaves this is no change (PX-103)
     if a.o:
         doc.dest = pathlib.Path(a.o)
         note_suffix(doc.dest)
@@ -10846,10 +10871,7 @@ def palette_edit(a):
         for name in [n for n in doc.variants if not (derive and n == a.variant)]:  # a derive's own is written so
             repoint_recipe(doc, name)
     if a.add or a.keep or notes or a.comment_header is not None or derive:
-        if doc.text() == plain and not (doc.dest and doc.dest.resolve() != doc.path.resolve()):
-            print("; ".join(said + [f"no change: {doc.path}"]))  # nothing to write: don't rewrite FILE's layout
-        else:
-            print("; ".join(said + [write_doc(doc)]))
+        print("; ".join(said + [write_doc(doc)]))
     if a.hoist:
         print(hoist(doc, key_list(a.hoist, "--hoist", doc)))
         return
