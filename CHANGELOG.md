@@ -20,6 +20,11 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   night's colours, which it takes, so night doesn't draw them.** It names the keys and says to move the section below
   them; `render`, `sheet` and `anim --variant night` warn the same way (PX-104).
 
+- **`flip`, `anim-set`, `palette` and other edits now warn when rewriting a file drops a second `@anim` line's
+  settings, a colour a repeated `@variant` sets twice, or the comment above any of them.** It names the lines, and for
+  `@anim` the `anim-set` that keeps every setting. An edit that changes nothing no longer rewrites the
+  file (PX-103).
+
 ## 2026-12-31
 
 ### Fixed

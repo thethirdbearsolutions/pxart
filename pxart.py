@@ -671,7 +671,8 @@ EDITING (writes .px; -o defaults to editing the input in place)
       FILE:GROUP/ID (one frame) takes only ms=N and pivot=X,Y and sets that frame's own
       ('@frame ID ms=N pivot=X,Y'), which wins over the group's. KEY= with no value clears
       a setting.
-      A path that is both a group and a frame means the group. Only that one line changes.
+      A path that is both a group and a frame means the group. Only that one line changes
+      (a second @anim line for it goes, with a WARNING of what that drops).
       --still adds '@still GROUP' (the group is no animation: UI icons, parts), --no-still
       removes it; FILE with no :GROUP (or FILE:*) --still writes '@still *' (every frame),
       unless every frame already is in a @still group: then it says so and adds nothing. An
@@ -1567,6 +1568,8 @@ class Doc:
         #                             for check's note on one repeated (PX-99): (kind, name[, key]) -> [(n, value)]
         # Source layout, so an edit rewrites only what changed (see text()).
         self.lead = {}              # anchor -> blank/comment lines just above that line
+        self.lost_leads = {}        # ("anim", G) / ("variant", NAME) -> [(line, comment lines)] above an earlier line
+        #                             of a repeated one, which text() doesn't write (PX-103)
         self.raw = {}               # anchor -> (line as text() writes it, line as the file had it)
         self.at = {}                # anchor -> its line number in the file as parsed
         self.tail = []              # blank/comment lines after the last line
@@ -2021,6 +2024,80 @@ def warn_anim_repeat(doc, groups):
                   + shlex.join(["pxart", "anim-set", f"{doc.path}:{g}"] + anim_settings(keep).split()) + ")")
 
 
+def warn_rewrite_drops(doc, path):
+    """write_doc, about to rewrite doc to path: a WARNING for what the rewrite drops of a repeated @anim line or
+    @variant block (PX-103). pxart writes one @anim line per group, the settings it reads (the last line's), and one
+    block per variant, a key's last color: an earlier @anim line's settings, a variant key's other color and the
+    comments above the earlier lines go. Said with the anim-set command that keeps every setting."""
+    if not getattr(doc, "said", None):
+        return
+    verb = "would drop" if DRY["run"] else "drops"
+    src = doc.path or path
+
+    def comments(anchor):
+        return [f"the comment above line {n}" for n, _ in doc.lost_leads.get(anchor, [])]
+
+    def on(seen):
+        ns = [str(n) for n, _ in seen]
+        return ", ".join(ns[:-1]) + f" and {ns[-1]}"
+
+    for (kind, *name), seen in doc.said.items():
+        if len(seen) < 2:
+            continue
+        if kind == "anim" and name[0] in doc.anims:
+            g, now = name[0], doc.anims[name[0]]
+            keep = {}
+            for _, a in seen:
+                keep.update({k: v for k, v in a.items() if v is not None})
+            keep.update({k: v for k, v in now.items() if v is not None})
+            moved = g in getattr(doc, "moved_art", ())  # flip, rotate, crop...: the art moved, so an old pivot is stale
+            stale = moved and "pivot" in keep and keep.get("pivot") != now.get("pivot")
+            first = dict(keep)  # before the edit, the old pivot still fits the art
+            if stale:
+                keep.pop("pivot")
+                if now.get("pivot") is not None:
+                    keep["pivot"] = now["pivot"]
+            read = seen[-1][1]  # what pxart read before the edit: a setting the edit itself changed isn't a loss
+            gone = [(n, {k: v for k, v in a.items() if v is not None and now.get(k) != v
+                         and now.get(k) == read.get(k)}) for n, a in seen[:-1]]
+            gone = [f"line {n}'s {anim_settings(d)}" for n, d in gone if d]
+            lost = gone + comments(("anim", g))
+            if not lost:
+                continue
+            fix = ["pxart", "anim-set", f"{src if DRY['run'] else path}:{g}"] + anim_settings(keep).split()
+            print(f"WARNING: {src}: @anim {g} is on lines {on(seen)}, and writing "
+                  f"{path.name} keeps one line, with {anim_settings(now) or 'no settings'}: it {verb} "
+                  + listed(lost, 4)
+                  + ((" (to keep every setting, the later value where lines disagree, run " + shlex.join(fix)
+                      + " first, then this edit)") if DRY["run"] and path != src and not stale else
+                     " (one line with every setting, the later value where lines disagree: " + shlex.join(fix) + ")"
+                     if gone and doc.frames and anim_settings(keep) != anim_settings(now) else "")
+                  + ("" if not stale else "; to keep its pivot, which this edit moves the art from, run "
+                     + shlex.join(["pxart", "anim-set", f"{src}:{g}"] + anim_settings(first).split())
+                     + " first, then this edit" if DRY["run"] else
+                     f"; its pivot was for the art before this edit moved it: place it again with pxart anim-set "
+                     f"{shlex.quote(f'{path}:{g}')} pivot=X,Y"))
+        elif kind == "still" and comments(("still", name[0])):
+            print(f"WARNING: {src}: @still {name[0]} is on lines {on(seen)}, and writing {path.name} keeps one line: "
+                  f"it {verb} {listed(comments(('still', name[0])), 4)}")
+        elif kind == "variant" and name[0] in doc.variants and name[0] != "base":
+            v = name[0]
+            gone = []
+            for (kk, *rest), ks in doc.said.items():
+                if kk != "vkey" or rest[0] != v or len(ks) < 2 or rest[1] not in doc.variants[v]:
+                    continue
+                k = rest[1]
+                won = doc.variants[v][k]
+                if not same_key(won, ks[-1][1]):  # the edit set this key: its old lines are the edit's to replace
+                    continue
+                gone += [f"line {n}'s {k} {fmt_color(c)}" for n, c in ks if not same_key(c, won)]
+            lost = gone + comments(("variant", v)) + [x for (kk, *r) in list(doc.lost_leads) if kk == "vkey" and r[0] == v
+                                                      for x in comments((kk, *r))]
+            print(f"{'WARNING' if lost else 'note'}: {src}: @variant {v} is on lines {on(seen)}, and writing "
+                  f"{path.name} {'would put' if DRY['run'] else 'puts'} its key lines under one @variant {v}"
+                  + (f": it {verb} {listed(lost, 4)}" if lost else ""))
+
+
 def anim_settings(a):
     """'ms=120 repeat=0' for an @anim line's settings, in the order @anim lines give them."""
     return " ".join(f"{k}={fmt_setting(a[k])}" for k in ("direction", "repeat", "ms", "pivot") if a.get(k) is not None)
@@ -2103,6 +2180,10 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
 
     def keep(anchor):
         """This line is `anchor`: remember its spelling and the blank/comment lines above it."""
+        if anchor in doc.at and anchor[0] in ("anim", "variant", "vkey", "still"):  # a repeated line: its comment goes on a rewrite
+            gone = [c for c in doc.lead.get(anchor, []) if c.strip()]
+            if gone:
+                doc.lost_leads.setdefault(anchor, []).append((doc.at[anchor], gone))
         doc.lead[anchor], source[anchor], doc.at[anchor] = list(pending), line, n
         pending.clear()
 
@@ -2235,7 +2316,7 @@ def parse(path, strict=False, text=None, palette_only=False, allow_empty=False, 
                     a["pivot"] = pivot
                 for k in kw:
                     err("E_BAD_ARG", f"@anim doesn't take {k}=", n)
-                doc.said.setdefault(("anim", pos[0]), []).append((n, a))  # a later line replaces it whole
+                doc.said.setdefault(("anim", pos[0]), []).append((n, dict(a)))  # a later line replaces it whole; a copy: an edit changes doc.anims
                 doc.anims[pos[0]] = a
                 keep(("anim", pos[0]))
                 state = "header" if not doc.frames else state
@@ -3520,6 +3601,19 @@ def repoint(doc, out):
         doc.lead[("palref", new)] = doc.lead.pop(("palref", ref), [])
 
 
+def unedited(doc, path, had):
+    """What writing the file at path back unedited would give, when path is doc's own file: an edit whose text is
+    that changed nothing, and write_doc leaves the file as it is, with any repeated @anim line or @variant block and
+    its layout (PX-103). None when path is another file, or the file doesn't read."""
+    if doc.path is None or doc.dest is not None or path.resolve() != doc.path.resolve() or getattr(doc, "merging", False):
+        return None  # anim-set writes one @anim line for a group with two: that is its edit
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return parse_quiet(path, text=had, palette_only=not doc.frames).text()
+    except (PxError, OSError, ValueError, SystemExit):
+        return None
+
+
 def write_doc(doc, path=None):
     """Save doc unless the file already holds exactly its text; returns what to print. Written somewhere else, its
     @palette lines are re-pointed from there (repoint). doc.dest (palette -o) stands in for doc.path. A dry run
@@ -3540,12 +3634,13 @@ def write_doc(doc, path=None):
             had = fh.read()
     except (OSError, ValueError):  # missing, or not text
         pass
-    if had == text:
+    if had == text or had is not None and unedited(doc, path, had) == text:
         return f"no change: {path}"
     own = doc.path.resolve() if doc.path else None
     for x in variant_taken(doc) if own else []:  # the rewrite moves the variant away from the lines it lost (PX-104)
         if x[0] == own:
             print(f"WARNING: {doc.path}: {said_taken(doc, x)}; this edit leaves those key lines under {x[4]}, unread")
+    warn_rewrite_drops(doc, path)
     moved = doc.moved_groups()  # -o into a new file too: its layout is FILE's, moved
     if moved:  # one block of @anim lines above the frames is the layout pxart writes (PX-25): say it moved them
         print(f"note: {'would move' if DRY['run'] else 'moved'} {listed(moved, 3)} in {path.name} above the frames, "
@@ -7266,6 +7361,7 @@ def move_pivots(doc, frames, how):
     group moves and those that use the @anim's pivot all land it on one point, the @anim line's pivot moves (one line,
     no per-frame copies); otherwise each frame gets its own (move_pivot)."""
     picked, done = {id(f) for f in frames}, set()
+    doc.moved_art = getattr(doc, "moved_art", set()) | {f.group for f in frames}  # warn_rewrite_drops: a pivot's stale
     for g, fs in doc.groups().items():
         pv = doc.anims.get(g, {}).get("pivot")
         inherit = [f for f in fs if f.pivot is None]
@@ -10539,6 +10635,7 @@ def cmd_anim_set(a):
     one_id(sel, a.target, "FILE")
     with reading(f"FILE ({a.target})"):
         doc = parse(path)
+    doc.merging = True  # a group's two @anim lines become one even when the settings read stay (PX-103)
     out = pathlib.Path(a.o) if a.o else doc.path
     if sel and sel.endswith("/") and len(sel) > 1:  # FILE:GROUP/: the group's @anim/@still line, as FILE:GROUP
         doc.select(sel)  # no such group: select's error, with its guess

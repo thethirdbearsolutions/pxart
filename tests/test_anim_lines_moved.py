@@ -59,12 +59,14 @@ def test_dry_run_says_would_move_and_a_file_already_in_one_block_gets_no_note(tm
     assert code == 0 and "moved" not in out
 
 
-def test_an_edit_that_changes_no_line_still_says_it_moved_them(tmp_path, capsys):
+def test_an_edit_that_changes_nothing_leaves_the_spread_lines_and_one_that_writes_says_it_moved_them(tmp_path, capsys):
     p = tmp_path / "w.px"
     p.write_text(SPREAD)
-    code, out = run(capsys, "palette", str(p), "--add", "k=#000000")  # the rewrite is the move alone: said so
+    code, out = run(capsys, "palette", str(p), "--add", "k=#000000")  # the rewrite would be the move alone: it's
+    assert code == 0 and "k is already #000000; unchanged; no change" in out  # no change, and the file stays (PX-103)
+    assert "moved" not in out and p.read_text() == SPREAD
+    code, out = run(capsys, "palette", str(p), "--add", "q=#ffffff")  # an edit that writes still says it moved them
     assert code == 0 and out.startswith("note: moved @anim a, @still ui in w.px above the frames")
-    assert "k is already #000000; unchanged; wrote" in out
 
 
 def test_a_still_line_above_an_anim_line_that_swaps_is_said(tmp_path, capsys):
