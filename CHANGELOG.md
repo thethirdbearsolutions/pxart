@@ -18,8 +18,8 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
 
 - **`flip`, `anim-set`, `palette` and other edits now warn when rewriting a file drops a second `@anim` line's
   settings, a colour from a second `@variant` block, or the comment above either.** It names the lines, and for
-  `@anim` the `anim-set` that keeps every setting. An edit that changes nothing, such as `frames --move` to where a
-  frame already is, no longer rewrites the file (PX-103).
+  `@anim` the `anim-set` that keeps every setting. An edit that changes nothing no longer rewrites the
+  file (PX-103).
 
 ## 2026-12-31
 
