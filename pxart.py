@@ -2051,8 +2051,10 @@ def warn_pivot_drop(its):
                 continue
             WARNED.add(("anim", doc.path.resolve(), n))
             print(f"WARNING: {doc.path}: line {n}: @anim {g}'s pivot={fmt_setting(a['pivot'])} isn't used: line {last}'s "
-                  f"@anim {g} replaces it, so {g}'s frames have " + (f"pivot={fmt_setting(now['pivot'])}" if now.get(
-                      "pivot") is not None else "no pivot") + " here (one line with every setting, the later value "
+                  f"@anim {g} replaces it, so {g}'s frames" + (" without a pivot of their own" if any(
+                      x.pivot is not None for x in doc.frames if x.group == g) else "") + " have " + (
+                      f"pivot={fmt_setting(now['pivot'])}" if now.get("pivot") is not None else "no pivot")
+                  + " here (one line with every setting, the later value "
                   "where lines disagree: " + shlex.join(["pxart", "anim-set", f"{doc.path}:{g}"]
                                                         + anim_settings(keep).split()) + ")")
 
@@ -12527,6 +12529,9 @@ def cmd_export(a):
                                                        for doc, picked, _ in entries
                                                        for g, fs in doc.groups(picked).items()])
     wrote = []
+    if a.aseprite or a.tiled:  # they write each frame's duration too: every setting a repeated @anim line drops (PX-105)
+        for doc, picked, _ in entries:
+            warn_anim_repeat(doc, [g for g in doc.groups(picked) if g])
     if a.frames:
         pngs = []
         for it in its:

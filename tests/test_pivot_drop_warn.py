@@ -62,8 +62,22 @@ def test_export_frames_and_aseprite_warn(tmp_path, capsys):
     p.write_text(HERO)
     code, out = run(capsys, "export", p, "--frames", tmp_path / "fr")
     assert code == 0 and said(p) in out
-    code, out = run(capsys, "export", p, "--aseprite", tmp_path / "h.json")
-    assert code == 0 and said(p) in out
+    code, out = run(capsys, "export", p, "--aseprite", tmp_path / "h.json")  # durations too: the whole line
+    assert code == 0 and f"line 5: @anim walk/right's ms=120 pivot=1,1 doesn't play" in out
+
+
+def test_an_export_with_durations_warns_of_a_dropped_ms_alone(tmp_path, capsys):
+    p = tmp_path / "hero.px"
+    p.write_text(HERO.replace("repeat=3\n", "repeat=3 pivot=1,1\n"))
+    code, out = run(capsys, "export", p, "--tiled", tmp_path / "t.tsj")
+    assert code == 0 and "line 5: @anim walk/right's ms=120 doesn't play" in out
+
+
+def test_a_frame_with_its_own_pivot_is_left_out_of_the_words(tmp_path, capsys):
+    p = tmp_path / "hero.px"
+    p.write_text(HERO.replace("@frame walk/right/1", "@frame walk/right/1 pivot=0,1"))
+    code, out = run(capsys, "sheet", p, "--align", "pivot", "-o", tmp_path / "s.png")
+    assert "so walk/right's frames without a pivot of their own have no pivot here" in out
 
 
 def test_anim_says_it_once(tmp_path, capsys):
