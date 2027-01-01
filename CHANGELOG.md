@@ -21,7 +21,7 @@ release. The file format is `pxart 1` throughout, and every `.px` file written f
   the keys and says to move the section below them. `render`, `sheet` and `anim --variant night` warn too (PX-104).
 
 - **When a file has one animation's `@anim` line twice, or `@variant night` twice, editing commands such as `flip`
-  and `palette` keep the later one, and now warn what that drops (a pivot, colours, comments) by line number.** For an
+  and `palette` keep the later one, and now warn what that drops (a pivot, colours, comments) by line.** For an
   `@anim` setting, the warning gives the `anim-set` command that puts it back. An edit that changes nothing leaves the file
   untouched (PX-103).
 
